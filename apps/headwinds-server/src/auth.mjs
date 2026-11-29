@@ -29,6 +29,7 @@
 // bad" (401, permanent) from "the auth provider is unreachable" (503, transient,
 // and answerable from a recently-cached account instead).
 import { env } from './env.mjs';
+import { isBanned, banMessage } from './lib/bans.mjs';
 import { prisma } from './db.mjs';
 import { isEmailDomainBlocked } from './lib/emailDomains.mjs';
 import {
@@ -150,9 +151,9 @@ function sweepAuthCache(now) {
 
 // A banned account is one an admin has locked out. The ban is account-wide, so
 // we enforce it here — one gate covers every authenticated route in the app.
-export function isBanned(account) {
-  return Boolean(account?.bannedAt);
-}
+// lib/bans.mjs decides, so a temporary ban lifts by itself at bannedUntil (the
+// 30s account cache holds the row, not the verdict: it is re-judged per request).
+export { isBanned };
 
 // BANNED_EMAIL_DOMAINS: a whole domain locked out (lib/emailDomains.mjs). Admins
 // are exempt so a mistyped entry can never lock the operators out.
@@ -165,11 +166,7 @@ export function isDomainBlocked(email) {
 function assertNotBanned(account) {
   if (isDomainBlocked(account?.email)) throw forbidden(DOMAIN_BLOCKED_MESSAGE);
   if (!isBanned(account)) return account;
-  throw forbidden(
-    account.banReason
-      ? `Your account has been banned: ${account.banReason}`
-      : 'Your account has been banned.'
-  );
+  throw forbidden(banMessage(account));
 }
 
 // Read-then-write: the overwhelmingly common case is an existing account whose

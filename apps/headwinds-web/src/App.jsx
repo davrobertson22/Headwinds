@@ -10,6 +10,7 @@ import OgBadge, { DevBadge, SupporterBadge } from './OgBadge.jsx';
 import SupportCard from './SupportCard.jsx';
 import CareerPanel from './CareerPanel.jsx';
 import AccountSearchResults from './AccountSearchResults.jsx';
+import { BanDialog, banLabel, fmtBanUntil } from './BanDialog.jsx';
 import PlayerProfileScreen from './PlayerProfile.jsx';
 import UsernameCard from './UsernameCard.jsx';
 import AiConnectorCard from './AiConnectorCard.jsx';
@@ -811,14 +812,16 @@ export function CreateWorld({ token, me, onCreated, initialOpen = false, initial
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
               <select value={aiAirlines} onChange={(e) => setAiAirlines(e.target.value)}>
                 <option value="off">Off</option>
-                <option value="light">Light — 8 cautious airlines</option>
+                <option value="light">Light — 8 airlines, up to 40 aircraft each</option>
+                <option value="standard">Standard — 8 airlines, up to 150 aircraft each</option>
               </select>
               <span className="muted">{aiAirlines === 'off' ? 'Off (default) — players only' : 'ON — founded when the world starts'}</span>
             </span>
             <span className="muted small">
               Airlines run by the game, on the same rules and actions as a player's. Their names end
               in (AI). They take gates and delivery slots like anyone, but no player seat, trophy or
-              podium place. On trial: admin worlds only.
+              podium place. Both settings play the same way — about an upper-middle player — and differ
+              in how big each AI airline may grow. On trial: admin worlds only.
             </span>
           </label>
         )}
@@ -1917,6 +1920,8 @@ function ModerationScreen({ token, me }) {
   const [ogNote, setOgNote] = useState(null); // last grant/revoke confirmation
   const [error, setError] = useState(null);
   const [busyId, setBusyId] = useState(null);
+  const [banTarget, setBanTarget] = useState(null); // { accountId, who } — BanDialog open
+  const [banError, setBanError] = useState(null);
 
   const isAdmin = me?.account?.isAdmin;
 
@@ -1940,16 +1945,26 @@ function ModerationScreen({ token, me }) {
   if (!token) return <div className="card"><p className="muted">Sign in to view the admin panel.</p><a href="#/">← All worlds</a></div>;
   if (!isAdmin) return <div className="card"><p className="error">This area is for game admins only.</p><a href="#/">← All worlds</a></div>;
 
-  const ban = async (accountId, who) => {
-    const reason = window.prompt(`Ban ${who}? They'll be signed out and blocked from every world, and their airlines abandoned.\n\nReason (shown to them on their next sign-in attempt):`, '');
-    if (reason === null) return; // cancelled
-    setBusyId(accountId); setError(null);
+  // Ban opens BanDialog (length + reason); submitBan posts it. durationDays
+  // omitted = permanent (abandons their airlines); set = temporary suspension.
+  const ban = (accountId, who) => { setBanError(null); setBanTarget({ accountId, who }); };
+
+  const submitBan = async ({ reason, durationDays }) => {
+    const { accountId, who } = banTarget;
+    setBusyId(accountId); setBanError(null); setError(null);
     try {
-      const res = await api(`/admin/accounts/${accountId}/ban`, { method: 'POST', token, body: { reason } });
-      setOgResults((rs) => rs?.map((r) => (r.id === accountId ? { ...r, bannedAt: new Date().toISOString(), banReason: reason.trim() || null } : r)) ?? rs);
-      await confirm.alert({ title: `Banned ${who}`, body: `Abandoned ${res.airlinesAbandoned} airline(s) and closed ${res.reportsActioned} open report(s).` });
+      const res = await api(`/admin/accounts/${accountId}/ban`, {
+        method: 'POST', token, body: { reason, ...(durationDays ? { durationDays } : {}) },
+      });
+      setOgResults((rs) => rs?.map((r) => (r.id === accountId
+        ? { ...r, bannedAt: new Date().toISOString(), bannedUntil: res.bannedUntil ?? null, banReason: reason || null }
+        : r)) ?? rs);
+      setBanTarget(null);
+      await confirm.alert(res.bannedUntil
+        ? { title: `Suspended ${who}`, body: `Locked out until ${fmtBanUntil(res.bannedUntil)}. Their airlines keep flying. Closed ${res.reportsActioned} open report(s).` }
+        : { title: `Banned ${who}`, body: `Abandoned ${res.airlinesAbandoned} airline(s) and closed ${res.reportsActioned} open report(s).` });
       load();
-    } catch (e) { setError(e); }
+    } catch (e) { setBanError(e); }
     setBusyId(null);
   };
 
@@ -1978,11 +1993,11 @@ function ModerationScreen({ token, me }) {
   };
 
   const unban = async (accountId, who) => {
-    if (!(await confirm({ title: `Unban ${who}?`, body: "They'll be able to sign in and join worlds again. Past airlines stay abandoned.", confirmLabel: 'Unban' }))) return;
+    if (!(await confirm({ title: `Unban ${who}?`, body: "They'll be able to sign in and join worlds again. Airlines abandoned by a permanent ban stay abandoned; a suspended player's airlines are still there.", confirmLabel: 'Unban' }))) return;
     setBusyId(accountId); setError(null);
     try {
       await api(`/admin/accounts/${accountId}/unban`, { method: 'POST', token });
-      setOgResults((rs) => rs?.map((r) => (r.id === accountId ? { ...r, bannedAt: null, banReason: null } : r)) ?? rs);
+      setOgResults((rs) => rs?.map((r) => (r.id === accountId ? { ...r, bannedAt: null, bannedUntil: null, banReason: null } : r)) ?? rs);
       load();
     } catch (e) { setError(e); }
     setBusyId(null);
@@ -2071,7 +2086,7 @@ function ModerationScreen({ token, me }) {
                 <p className="mod-line">
                   <strong>{r.reported.airline?.name ?? r.reported.displayName}</strong>
                   <span className="muted"> ({r.reported.email})</span>
-                  {r.reported.bannedAt && <span className="chip chip-banned"> banned</span>}
+                  {banLabel(r.reported) && <span className="chip chip-banned"> {banLabel(r.reported)}</span>}
                   {' '}reported by <strong>{r.reporter.airline?.name ?? r.reporter.displayName}</strong>
                   <span className="muted">{r.world ? ` in ${r.world.name ?? 'a world'}` : ' via account messages'}</span>
                 </p>
@@ -2089,8 +2104,8 @@ function ModerationScreen({ token, me }) {
 
                 {r.status === 'OPEN' && (
                   <div className="row">
-                    {r.reported.bannedAt ? (
-                      <span className="muted small">This account is already banned.</span>
+                    {banLabel(r.reported) ? (
+                      <span className="muted small">This account is already {banLabel(r.reported)}.</span>
                     ) : (
                       <button className="btn danger small" disabled={busyId === r.reported.accountId}
                         onClick={() => ban(r.reported.accountId, r.reported.airline?.name ?? r.reported.displayName)}>
@@ -2108,7 +2123,7 @@ function ModerationScreen({ token, me }) {
         bans == null ? <p className="muted">Loading…</p> :
         bans.length === 0 ? <p className="muted">No banned players.</p> : (
           <table className="worlds">
-            <thead><tr><th>Player</th><th>Email</th><th>Reason</th><th>Banned</th><th /></tr></thead>
+            <thead><tr><th>Player</th><th>Email</th><th>Reason</th><th>Banned</th><th>Until</th><th /></tr></thead>
             <tbody>
               {bans.map((b) => (
                 <tr key={b.id}>
@@ -2116,6 +2131,7 @@ function ModerationScreen({ token, me }) {
                   <td className="muted">{b.email}</td>
                   <td>{b.banReason || <span className="muted">—</span>}</td>
                   <td className="muted small">{fmtWhen(b.bannedAt)}{b.bannedByEmail ? ` · by ${b.bannedByEmail}` : ''}</td>
+                  <td className="small">{b.bannedUntil ? fmtBanUntil(b.bannedUntil) : <span className="muted">Permanent</span>}</td>
                   <td>
                     <button className="btn small" disabled={busyId === b.id} onClick={() => unban(b.id, b.displayName)}>Unban</button>
                   </td>
@@ -2201,6 +2217,10 @@ function ModerationScreen({ token, me }) {
             </table>
           )}
         </>
+      )}
+      {banTarget && (
+        <BanDialog who={banTarget.who} busy={busyId === banTarget.accountId} error={banError}
+          onSubmit={submitBan} onClose={() => setBanTarget(null)} />
       )}
     </>
   );

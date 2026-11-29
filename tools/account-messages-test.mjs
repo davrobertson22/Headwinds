@@ -119,7 +119,7 @@ test('send: banned → 404, blocks before policy, policy before rate limit', () 
   const route = srcOf('apps/headwinds-server/src/routes/accountMessages.mjs');
   const send = route.slice(route.indexOf("fastify.post('/me/messages'"));
   const at = (s) => { const i = send.indexOf(s); assert.ok(i >= 0, `missing: ${s}`); return i; };
-  assert.ok(at('target.bannedAt') < at('blockedByThem'), 'ban check first');
+  assert.ok(at('isBanned(target)') < at('blockedByThem'), 'ban check first');
   assert.ok(at('blockedByThem') < at('dmRefusal'), 'blocks before policy');
   assert.ok(at('dmRefusal') < at('ACCOUNT_MESSAGE_RATE_LIMIT_PER_HOUR'), 'policy before rate limit');
   assert.match(send, /sharesWorld: policy === 'SHARED_WORLD'/, 'the world lookup only runs when needed');

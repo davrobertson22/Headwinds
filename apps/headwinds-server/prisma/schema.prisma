@@ -61,6 +61,10 @@ model Account {
   bannedAt      DateTime?
   banReason     String?
   bannedByEmail String? // which admin issued the ban (audit trail)
+  // Temporary ban ("suspension"): the ban lifts by itself at this moment —
+  // lib/bans.mjs isBanned() compares it with the clock on every request, so no
+  // job clears it. Null with bannedAt set = permanent.
+  bannedUntil   DateTime?
   // ── OG veteran badge: playing since the original Tailwinds. Admin-granted
   // (players DM their email/Discord; an admin flips it from the moderation
   // panel). Account-wide: surfaces as a gold "✈ OG" chip beside every airline

@@ -15,6 +15,7 @@
 // a refusal never reveals whether it was personal. The SHARED_WORLD check
 // counts any world both accounts ever flew in — finished seasons included.
 import { requireAuth } from '../auth.mjs';
+import { isBanned } from '../lib/bans.mjs';
 import { prisma } from '../db.mjs';
 import { isDevEmail, isAiEmail } from '../lib/humanRivals.mjs';
 import { displayNameOf } from '../lib/username.mjs';
@@ -175,9 +176,9 @@ export default async function accountMessageRoutes(fastify) {
     // A banned account's profile is a 404; its inbox is too.
     const target = await prisma.account.findUnique({
       where: { id: toAccountId },
-      select: { id: true, dmPolicy: true, bannedAt: true },
+      select: { id: true, dmPolicy: true, bannedAt: true, bannedUntil: true },
     });
-    if (!target || target.bannedAt) throw httpError(404, 'No such player');
+    if (!target || isBanned(target)) throw httpError(404, 'No such player');
 
     const [blockedByThem, blockedByMe] = await Promise.all([
       prisma.accountMessageBlock.findUnique({

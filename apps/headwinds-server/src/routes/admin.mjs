@@ -1,9 +1,11 @@
 // /admin/* — the moderation surface. Every route here is admin-only
 // (requireAdmin → account email in ADMIN_EMAILS). Admins review the report queue
 // and ban/unban accounts. Bans are account-wide: auth.mjs rejects a banned
-// account on its next request, and we also abandon all of its airlines so it
-// drops out of live competition immediately.
+// account on its next request. A permanent ban also abandons all of its
+// airlines so it drops out of live competition immediately; a temporary ban
+// (durationDays) leaves them flying and lifts itself (lib/bans.mjs).
 import { requireAdmin, isAdmin, isDomainBlocked } from '../auth.mjs';
+import { isBanned, isTemporaryBan, banEndsAt, validBanDays, fmtBanEnd, activeBanFields, MAX_BAN_DAYS } from '../lib/bans.mjs';
 import { prisma } from '../db.mjs';
 import { worldStageOf, eventOf, paceLabel } from '../lib/worldConfig.mjs';
 
@@ -20,9 +22,8 @@ const accountSummary = (a) => ({
   username: a.username ?? null,
   isOG: a.isOG,
   isSupporter: a.isSupporter,
-  bannedAt: a.bannedAt,
-  banReason: a.banReason,
-  bannedByEmail: a.bannedByEmail,
+  // A lapsed suspension reads as not banned.
+  ...activeBanFields(a),
 });
 
 export default async function adminRoutes(fastify) {
@@ -49,7 +50,7 @@ export default async function adminRoutes(fastify) {
       include: {
         world: { select: { id: true, name: true } },
         reporter: { select: { id: true, email: true, displayName: true, username: true } },
-        reported: { select: { id: true, email: true, displayName: true, username: true, bannedAt: true, banReason: true } },
+        reported: { select: { id: true, email: true, displayName: true, username: true, bannedAt: true, bannedUntil: true, banReason: true } },
       },
     });
 
@@ -94,8 +95,7 @@ export default async function adminRoutes(fastify) {
           accountId: r.reported.id,
           displayName: r.reported.username ?? r.reported.displayName,
           email: r.reported.email,
-          bannedAt: r.reported.bannedAt,
-          banReason: r.reported.banReason,
+          ...(({ bannedAt, bannedUntil, banReason }) => ({ bannedAt, bannedUntil, banReason }))(activeBanFields(r.reported)),
           openReportCount: openByAccount.get(r.reported.id) ?? 0,
           airline: airlineById.get(r.reportedAirlineId) ?? null,
         },
@@ -126,33 +126,53 @@ export default async function adminRoutes(fastify) {
   });
 
   // ── Ban an account (account-wide) ──────────────────────────────────────────
-  // Blocks sign-in on the next request, abandons every airline the account owns,
-  // and resolves all OPEN reports about it as ACTIONED.
+  // Blocks sign-in on the next request and resolves all OPEN reports about it as
+  // ACTIONED. Two kinds:
+  //   - permanent (no durationDays): also abandons every airline the account owns.
+  //   - temporary (durationDays: whole days, 1..MAX_BAN_DAYS): sets bannedUntil,
+  //     leaves the airlines in play, and lifts by itself when it runs out.
+  // A running suspension can be escalated to permanent; a second suspension on
+  // top of one is refused (unban first to change its length).
   fastify.post('/admin/accounts/:accountId/ban', {
     preHandler: requireAdmin,
     schema: {
       params: { type: 'object', properties: { accountId: { type: 'string' } }, required: ['accountId'] },
-      body: { type: 'object', properties: { reason: { type: 'string', maxLength: 500 } } },
+      body: {
+        type: 'object',
+        properties: {
+          reason: { type: 'string', maxLength: 500 },
+          durationDays: { type: 'integer', minimum: 1, maximum: MAX_BAN_DAYS },
+        },
+      },
     },
   }, async (request) => {
+    const body = request.body ?? {};
+    const temporary = body.durationDays != null;
+    if (temporary && !validBanDays(body.durationDays)) {
+      throw httpError(400, `durationDays must be a whole number from 1 to ${MAX_BAN_DAYS}`);
+    }
     const target = await prisma.account.findUnique({ where: { id: request.params.accountId } });
     if (!target) throw httpError(404, 'No such account');
     if (target.id === request.account.id) throw httpError(400, 'You cannot ban yourself');
     if (isAdmin(target)) throw httpError(403, 'You cannot ban another admin');
-    if (target.bannedAt) throw httpError(409, 'That account is already banned');
-
-    const reason = (request.body.reason ?? '').trim() || null;
     const now = new Date();
+    if (isBanned(target, now)) {
+      if (!isTemporaryBan(target, now)) throw httpError(409, 'That account is already banned');
+      if (temporary) {
+        throw httpError(409, `That account is already suspended until ${fmtBanEnd(target.bannedUntil)}. Unban it first to change the length.`);
+      }
+      // Otherwise: escalating a running suspension to a permanent ban.
+    }
 
-    const [, airlineResult, reportResult] = await prisma.$transaction([
+    const reason = (body.reason ?? '').trim() || null;
+    const bannedUntil = temporary ? banEndsAt(body.durationDays, now) : null;
+    const days = body.durationDays;
+    const label = temporary ? `Suspended ${days} day${days === 1 ? '' : 's'}` : 'Banned';
+
+    const ops = [
       prisma.account.update({
         where: { id: target.id },
-        data: { bannedAt: now, banReason: reason, bannedByEmail: request.account.email },
-      }),
-      // Drop the banned player out of live competition everywhere.
-      prisma.airline.updateMany({
-        where: { accountId: target.id, status: 'ACTIVE' },
-        data: { status: 'ABANDONED' },
+        data: { bannedAt: now, bannedUntil, banReason: reason, bannedByEmail: request.account.email },
       }),
       // Close out the open reports that led here.
       prisma.report.updateMany({
@@ -161,15 +181,24 @@ export default async function adminRoutes(fastify) {
           status: 'ACTIONED',
           resolvedAt: now,
           resolvedByEmail: request.account.email,
-          resolutionNote: reason ? `Banned: ${reason}` : 'Banned',
+          resolutionNote: reason ? `${label}: ${reason}` : label,
         },
       }),
-    ]);
+    ];
+    // Permanent only: drop the banned player out of live competition everywhere.
+    if (!temporary) {
+      ops.push(prisma.airline.updateMany({
+        where: { accountId: target.id, status: 'ACTIVE' },
+        data: { status: 'ABANDONED' },
+      }));
+    }
+    const [, reportResult, airlineResult] = await prisma.$transaction(ops);
 
     return {
       ok: true,
       account: { id: target.id, email: target.email, displayName: target.displayName },
-      airlinesAbandoned: airlineResult.count,
+      bannedUntil,
+      airlinesAbandoned: airlineResult?.count ?? 0,
       reportsActioned: reportResult.count,
     };
   });
@@ -189,7 +218,7 @@ export default async function adminRoutes(fastify) {
     if (!target.bannedAt) throw httpError(409, 'That account is not banned');
     await prisma.account.update({
       where: { id: target.id },
-      data: { bannedAt: null, banReason: null, bannedByEmail: null },
+      data: { bannedAt: null, bannedUntil: null, banReason: null, bannedByEmail: null },
     });
     return { ok: true };
   });
@@ -217,9 +246,10 @@ export default async function adminRoutes(fastify) {
   });
 
   // ── List banned accounts (for the unban view) ──────────────────────────────
+  // Running bans only: permanent, or a suspension that has not yet lapsed.
   fastify.get('/admin/bans', { preHandler: requireAdmin }, async () => {
     const banned = await prisma.account.findMany({
-      where: { bannedAt: { not: null } },
+      where: { bannedAt: { not: null }, OR: [{ bannedUntil: null }, { bannedUntil: { gt: new Date() } }] },
       orderBy: { bannedAt: 'desc' },
       take: 200,
     });

@@ -35,6 +35,7 @@
 // `source` (airlines); tools/agent-api-test.mjs drives it with in-memory fakes.
 
 import { createHash, randomBytes } from 'node:crypto';
+import { isBanned } from './bans.mjs';
 import { airlineAdvice } from '@tailwinds/engine/models/advisor.js';
 import { airlineBriefing, routeRows, fleetRows } from '@tailwinds/engine/models/briefing.js';
 
@@ -364,7 +365,7 @@ export function agentApiRoutes({ store, source, authenticate, allow, guide = nul
     if (!looksLikeSecret(secret)) throw httpError(401, 'Missing or malformed Headwinds API token.', 'BAD_TOKEN');
     const hit = await store.findByHash(hashSecret(secret));
     if (!hit || !hit.account) throw httpError(401, 'This Headwinds API token has been revoked or does not exist.', 'BAD_TOKEN');
-    if (hit.account.bannedAt) throw httpError(403, 'This account is suspended.', 'BANNED');
+    if (isBanned(hit.account, now())) throw httpError(403, 'This account is suspended.', 'BANNED');
     if (!hit.account.isSupporter) throw httpError(403, LAPSED_MESSAGE, 'NOT_SUPPORTER');
     limit(`agent:${hit.token.id}`, AGENT_RATE_LIMIT, 'Too many requests on this token — wait a minute.');
     const at = now();

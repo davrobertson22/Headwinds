@@ -7,6 +7,7 @@
 // could not be banned from the panel at all. Rendered by ModerationScreen in
 // App.jsx; kept separate so tools/admin-ban-test.mjs can SSR-render it.
 import OgBadge, { SupporterBadge } from './OgBadge.jsx';
+import { banLabel } from './BanDialog.jsx';
 
 export default function AccountSearchResults({
   accounts, busyId, onSetOg, onSetSupporter, onBan, onUnban, onClearLogo = null,
@@ -19,15 +20,17 @@ export default function AccountSearchResults({
     <table className="worlds">
       <thead><tr><th>Player</th><th>Email</th><th>Airlines</th><th /></tr></thead>
       <tbody>
-        {accounts.map((a) => (
+        {accounts.map((a) => {
+          const banned = banLabel(a);
+          return (
           <tr key={a.id}>
             <td>
               {a.displayName}{a.isOG ? <OgBadge /> : null}{a.isSupporter ? <SupporterBadge /> : null}
-              {a.bannedAt ? <span className="chip chip-banned"> banned</span> : null}
+              {banned ? <span className="chip chip-banned"> {banned}</span> : null}
               {a.domainBlocked ? <span className="chip chip-banned" title="Email domain is in BANNED_EMAIL_DOMAINS"> domain blocked</span> : null}
               {/* Rename trail — a new name must not outrun the old one's reputation. */}
               {a.pastNames?.length ? <div className="muted small">formerly {a.pastNames.join(', ')}</div> : null}
-              {a.bannedAt && a.banReason ? <div className="muted small">Ban reason: {a.banReason}</div> : null}
+              {banned && a.banReason ? <div className="muted small">Ban reason: {a.banReason}</div> : null}
             </td>
             <td className="muted">{a.email}</td>
             <td className="muted small">{a.airlines?.length ? a.airlines.join(', ') : '—'}</td>
@@ -52,7 +55,7 @@ export default function AccountSearchResults({
                     title="Remove the uploaded logo from all their airlines (their preset mark shows instead)"
                     onClick={() => onClearLogo(a.id, a.displayName)}>Clear logo</button>
                 ) : null}
-                {a.isAdmin ? null : a.bannedAt ? (
+                {a.isAdmin ? null : banned ? (
                   <button className="btn small" disabled={busyId === a.id}
                     onClick={() => onUnban(a.id, a.displayName)}>Unban</button>
                 ) : (
@@ -62,7 +65,8 @@ export default function AccountSearchResults({
               </div>
             </td>
           </tr>
-        ))}
+          );
+        })}
       </tbody>
     </table>
   );

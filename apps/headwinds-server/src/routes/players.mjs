@@ -20,6 +20,7 @@
 // database for a profile view (same discipline as /me and the rivals
 // endpoint).
 import { requireAuth } from '../auth.mjs';
+import { isBanned } from '../lib/bans.mjs';
 import { prisma } from '../db.mjs';
 import { normalizeCareer, publicCareer } from '../lib/career.mjs';
 import { awardsForAccount } from '../lib/trophies.mjs';
@@ -45,10 +46,10 @@ export default async function playerRoutes(fastify) {
       where: { id: request.params.accountId },
       select: {
         id: true, displayName: true, username: true, isOG: true, isSupporter: true, email: true,
-        createdAt: true, bannedAt: true, careerStats: true, dmPolicy: true,
+        createdAt: true, bannedAt: true, bannedUntil: true, careerStats: true, dmPolicy: true,
       },
     });
-    if (!account || account.bannedAt) {
+    if (!account || isBanned(account)) {
       return reply.code(404).send({ error: 'No such player' });
     }
 
