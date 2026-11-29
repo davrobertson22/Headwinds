@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useGame, gateLeaseDenial, slotUsageFor } from '../store/GameContext.jsx';
+import { consumeNavFilter } from '../utils/navIntent.js';
 import AirportDetail from './AirportDetail.jsx';
 import {
   AIRPORTS, getAirport, gateMonthlyFee, totalGateMonthlyFee, REGIONS, getRegion, getCountryName,
@@ -373,7 +374,7 @@ const AUCTION_OUTCOME = {
 // (state.gateMarket.slotPool, refreshed instantly after a toggle; falls back to
 // the tick-injected state.allianceSlotPool). Everything here is usage, never
 // holdings — the ownership caps are untouched by sharing.
-function SlotPoolSection({ state, remoteApi }) {
+export function SlotPoolSection({ state, remoteApi }) {
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const [reserveDrafts, setReserveDrafts] = useState({}); // code → string
@@ -409,9 +410,17 @@ function SlotPoolSection({ state, remoteApi }) {
   const rows = myGateCodes.map((code) => {
     const count = state.gates[code];
     const p = pool[code] ?? null;
-    const capacity = count * 50; // SLOTS_PER_GATE
+    const capacity = count * SLOTS_PER_GATE;
     const used = usedAt(code);
-    return { code, count, capacity, used, spare: Math.max(0, capacity - used), p };
+    // What the pool can actually take — the server's computeSlotPools rule:
+    // the first GATE_HUB_GUARANTEE home-hub gates never pool, and own usage
+    // fills them first. Showing capacity − used here told a home-hub owner they
+    // had a full gate "spare" while the pool got nothing (Discord 2026-11-28).
+    // While sharing, the server's own figure (after any keep-back) wins.
+    const guarded = (code === state.hub ? Math.min(count, GATE_HUB_GUARANTEE) : 0) * SLOTS_PER_GATE;
+    const local = Math.max(0, (capacity - guarded) - Math.max(0, used - guarded));
+    const spare = p?.sharing === true && typeof p.shared === 'number' ? p.shared : local;
+    return { code, count, capacity, used, spare, guarded: guarded > 0, p };
   });
   const borrowedRows = Object.entries(pool)
     .filter(([, p]) => (p?.draw ?? 0) > 0 || (p?.grant ?? 0) > (p?.draw ?? 0))
@@ -444,7 +453,7 @@ function SlotPoolSection({ state, remoteApi }) {
         </div>
         {err && <div style={{ fontSize: 12, color: 'var(--red)', marginBottom: 8 }}>{err}</div>}
 
-        {rows.slice(0, shown).map(({ code, count, capacity, used, spare, p }) => {
+        {rows.slice(0, shown).map(({ code, count, capacity, used, spare, guarded, p }) => {
           const sharing = p?.sharing === true;
           const reserved = p?.reserved ?? 0;
           const draft = reserveDrafts[code] ?? String(reserved);
@@ -452,7 +461,10 @@ function SlotPoolSection({ state, remoteApi }) {
             <div key={code} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '7px 0', borderBottom: '1px solid var(--border)' }}>
               <span style={{ fontFamily: 'monospace', fontWeight: 700, fontSize: 13, minWidth: 36 }}>{code}</span>
               <span style={{ fontSize: 12, color: 'var(--text-muted)', flex: 1, minWidth: 180 }}>
-                {count} gate{count === 1 ? '' : 's'} · {used}/{capacity} slots used · {spare} spare
+                {count} gate{count === 1 ? '' : 's'} · {used}/{capacity} slots used · {spare} shareable
+                {guarded && (
+                  <span> · your first {GATE_HUB_GUARANTEE} home-hub gates can't be pooled</span>
+                )}
                 {sharing && (p?.lentOut ?? 0) > 0 && (
                   <span style={{ color: 'var(--accent)' }}>
                     {' '}· {p.lentOut} lent{p.weeklyEarnings > 0 ? ` (+${formatMoney(p.weeklyEarnings)}/wk)` : ''}
@@ -822,8 +834,17 @@ export default function Airports({ initialRegion = null }) {
   // thing separately too") instead of a second full list of your airports under
   // the first one.
   const poolAvailable = scarcity && !!state.allianceMembership && !!remoteApi?.setGateSlotShare;
-  const [section, setSection] = useState('gates');   // 'gates' | 'pool'
+  // 'gates' | 'pool'. The airport page's "Alliance slot pool" pointer parks
+  // { section: 'pool' } so the click lands on the switch, not the gate list.
+  const [section, setSection] = useState(() => (consumeNavFilter('airports')?.section === 'pool' ? 'pool' : 'gates'));
   const showPool = poolAvailable && section === 'pool';
+  // Opened from an airport page inside this tab, Airports never remounts, so
+  // the initializer above never sees the parked request: pick it up when the
+  // detail closes.
+  useEffect(() => {
+    if (selectedAirport) return;
+    if (consumeNavFilter('airports')?.section === 'pool') setSection('pool');
+  }, [selectedAirport]);
 
   if (selectedAirport) {
     return <AirportDetail code={selectedAirport} onBack={() => setSelectedAirport(null)} />;

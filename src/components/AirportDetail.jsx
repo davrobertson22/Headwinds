@@ -148,6 +148,25 @@ function GateLeaseCard({ code, onBack }) {
       {/* A disabled button fires no pointer events, so the reason has to be on
           the page and not in a tooltip. */}
       <GateDenialNote state={state} code={code} reason={denial} />
+      {/* Sharing lives on its own sub-tab (Airports ▸ Alliance slot pool), and
+          this card — where players look — only offered leasing, so members
+          concluded sharing didn't exist (Discord 2026-11-28, "Gate sharing not
+          working"). Say where it is, and what a partner's slots do here. */}
+      {state.gateScarcityWorld && state.allianceMembership && (() => {
+        const grant = state.allianceSlotPool?.[code]?.grant ?? 0;
+        return (
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.5, marginTop: 10 }}>
+            {grant > 0
+              ? <>Your alliance has {grant} spare slot{grant === 1 ? '' : 's'} a week here you can fly on without a gate of your own. </>
+              : <>Alliance partners can share their spare slots here. You can fly on them without a gate of your own once a partner switches sharing on. </>}
+            Sharing is switched on per airport, in{' '}
+            <button className="btn" style={{ fontSize: 12, padding: '1px 8px' }}
+              onClick={() => { onBack?.(); requestNav('airports', { filter: { section: 'pool' } }); }}>
+              Airports ▸ Alliance slot pool
+            </button>
+          </div>
+        );
+      })()}
 
       {/* Scarcity worlds: the other two ways a gate changes hands here. */}
       {auction && (
