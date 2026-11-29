@@ -37,6 +37,10 @@ import { TURN_CLASSES } from '@tailwinds/engine/models/turnTimes.js';
 import { CARGO_BULK_YIELD_BATCH, CARGO_BULK_YIELD_MODES, CARGO_BULK_PCT_MIN, CARGO_BULK_PCT_MAX, CARGO_BULK_DELTA_MAX } from '@tailwinds/engine/models/cargoYieldBulk.js';
 import { OG_NAME_PATTERN } from './worldService.mjs';
 
+import { setEraPriceYear, setLeaseCycleMult } from '@tailwinds/engine/data/aircraft.js';
+import { calendarYear } from '@tailwinds/engine/utils/simulation.js';
+import { cycleLeaseMult } from '@tailwinds/engine/models/economyCycle.js';
+
 export class GuardError extends Error {
   constructor(message) {
     super(message);
@@ -898,6 +902,14 @@ function guardBranding(payload) {
 }
 
 export function guardDecision(type, payload, state) {
+  // The engine prices aircraft through module knobs that only the reducer sets,
+  // from the state it is reducing. Guards run BEFORE the reducer in a process
+  // shared by every world, so without this they priced this airline's fleet at
+  // the last airline's calendar year: the loan guard refused draws inside the
+  // ceiling Finance showed (Read2Much, Discord, Nov 2026). Set them from THIS
+  // state, exactly as the reducer is about to.
+  setEraPriceYear(calendarYear(state));
+  setLeaseCycleMult(cycleLeaseMult(state));
   switch (type) {
     case 'BUY_HEDGE':          return guardBuyHedge(payload);
     case 'UNWIND_HEDGE':       return guardUnwindHedge(payload);
