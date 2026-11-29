@@ -106,6 +106,12 @@ for (const [o, d] of [['HMB','CAI'], ['HMB','JED'], ['ABS','CAI'], ['ABS','ASW']
   truthy(baseCityPairDemand(o, d) > 0, `new field carries demand ${o}-${d}`);
 }
 
+// ── Finland west coast, Åland and Lapland, plus Ilulissat (Nov 2026, Discord):
+//    each new field carries demand on its natural routes ──
+for (const [o, d] of [['VAA','HEL'], ['VAA','UME'], ['MHQ','ARN'], ['MHQ','HEL'], ['KAO','HEL'], ['KTT','HEL'], ['JAV','GOH'], ['JAV','SFJ']]) {
+  truthy(baseCityPairDemand(o, d) > 0, `new field carries demand ${o}-${d}`);
+}
+
 // ── Allow-list hygiene: every entry is two real airports, in the 2–65 km band (sub-35 km entries are spared from the same-metro backstop too) ─
 for (const key of WATER_HOP_PAIRS) {
   const [x, y] = key.split('|');

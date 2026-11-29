@@ -1153,6 +1153,10 @@ export const AIRPORTS = [
   { code: 'GIB', name: 'Gibraltar Intl', city: 'Gibraltar', country: 'GI', lat: 36.15, lon: -5.35, population: 0.03, tier: 'regional', runwayFt: 6000 },
   { code: 'CVF', name: 'Courchevel Altiport', city: 'Courchevel', country: 'FR', lat: 45.4, lon: 6.63, population: 0.002, tier: 'regional', runwayFt: 1762 },
   { code: 'SFJ', name: 'Kangerlussuaq', city: 'Kangerlussuaq', country: 'GL', lat: 67.01, lon: -50.71, population: 0.001, tier: 'regional', runwayFt: 9219 },
+  // Ilulissat (Discord request, Nov 2026): the new 2,200 m runway and terminal
+  // opened in autumn 2026, so jets can reach it directly. Gateway to the
+  // UNESCO-listed Icefjord.
+  { code: 'JAV', name: 'Ilulissat', city: 'Ilulissat', country: 'GL', lat: 69.24, lon: -51.06, population: 0.005, tier: 'regional', visitors: 0.1, runwayFt: 7217 },
   { code: 'NLK', name: 'Norfolk Island', city: 'Burnt Pine', country: 'NF', lat: -29.04, lon: 167.94, population: 0.002, tier: 'regional', runwayFt: 6398 },
   { code: 'AXA', name: 'Clayton J Lloyd', city: 'The Valley', country: 'AI', lat: 18.2, lon: -63.06, population: 0.01, tier: 'regional', runwayFt: 5462 },
   { code: 'VQS', name: 'Antonio Rivera', city: 'Vieques', country: 'US', lat: 18.13, lon: -65.49, population: 0.009, tier: 'regional', runwayFt: 4301 },
@@ -1603,6 +1607,17 @@ export const AIRPORTS = [
   { code: 'AGX', name: 'Agatti', city: 'Agatti', country: 'IN', lat: 10.82, lon: 72.18, population: 0.01, tier: 'regional', visitors: 0.5, runwayFt: 4235 },
   { code: 'DYR', name: 'Ugolny', city: 'Anadyr', country: 'RU', lat: 64.73, lon: 177.74, population: 0.015, tier: 'regional', runwayFt: 11483 },
   { code: 'IVL', name: 'Ivalo', city: 'Ivalo', country: 'FI', lat: 68.61, lon: 27.41, population: 0.01, tier: 'regional', visitors: 0.5, runwayFt: 8199 },
+  // ── Finland: the Bothnian coast, Åland and Lapland ski fields (Discord
+  // request, Nov 2026) ─────────────────────────────────────────────────────
+  // Vaasa fills the coast between Turku and Oulu and faces Umeå across the
+  // Kvarken. Mariehamn is Åland's airport, between Stockholm and Turku; it stays
+  // country FI (Åland is an autonomous region of Finland) so domestic rules
+  // match reality. Kuusamo and Kittilä are winter-sports fields like
+  // Rovaniemi and Ivalo; Kittilä (Levi) is the busier of the two.
+  { code: 'VAA', name: 'Vaasa', city: 'Vaasa', country: 'FI', lat: 63.05, lon: 21.76, population: 0.1, tier: 'regional', runwayFt: 8202 },
+  { code: 'MHQ', name: 'Mariehamn', city: 'Mariehamn', country: 'FI', lat: 60.12, lon: 19.9, population: 0.03, tier: 'regional', visitors: 0.1, runwayFt: 6234 },
+  { code: 'KAO', name: 'Kuusamo', city: 'Kuusamo', country: 'FI', lat: 65.99, lon: 29.24, population: 0.015, tier: 'regional', visitors: 0.4, runwayFt: 8202 },
+  { code: 'KTT', name: 'Kittila', city: 'Kittila', country: 'FI', lat: 67.7, lon: 24.85, population: 0.006, tier: 'regional', visitors: 0.7, runwayFt: 8202 },
   { code: 'KKN', name: 'Kirkenes Hoybuktmoen', city: 'Kirkenes', country: 'NO', lat: 69.73, lon: 29.89, population: 0.01, tier: 'regional', visitors: 0.3, runwayFt: 6939 },
   { code: 'HOR', name: 'Horta', city: 'Horta', country: 'PT', lat: 38.52, lon: -28.72, population: 0.01, tier: 'regional', visitors: 0.3, runwayFt: 5233 },
   { code: 'MLO', name: 'Milos', city: 'Milos', country: 'GR', lat: 36.7, lon: 24.48, population: 0.005, tier: 'regional', visitors: 0.5, runwayFt: 3527 },
