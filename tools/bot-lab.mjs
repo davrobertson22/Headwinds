@@ -40,12 +40,14 @@ for (let w = lab.weeks + 1; w <= years * 52; w++) {
   console.log('  airline                   hub  fleet routes  revenue/wk  profit/wk (yr avg)     cash   load');
   for (const a of lab.airlines) {
     const last = yr.map((x) => x.airlines[a.id]).filter(Boolean); const v = last.at(-1);
-    if (!v) { console.log(`  ${a.name.padEnd(25)} ${a.hub}  bankrupt in week ${a.bankruptWeek}`); continue; }
+    if (!v) { console.log(`  ${(a.name + (a.tier ? ' [' + a.tier[0] + ']' : '')).padEnd(25)} ${a.hub}  bankrupt in week ${a.bankruptWeek}`); continue; }
     const avg = last.reduce((s, x) => s + x.net, 0) / last.length;
-    console.log(`  ${a.name.padEnd(25)} ${a.hub} ${String(v.fleet).padStart(6)} ${String(v.routes).padStart(6)} ${M(v.revenue).padStart(11)} ${M(avg).padStart(19)} ${M(v.cash).padStart(8)} ${v.loadFactor == null ? '    -' : (v.loadFactor * 100).toFixed(0).padStart(4) + '%'}${a.status !== 'ACTIVE' ? '  bankrupt wk ' + a.bankruptWeek : ''}`);
+    console.log(`  ${(a.name + (a.tier ? ' [' + a.tier[0] + ']' : '')).padEnd(25)} ${a.hub} ${String(v.fleet).padStart(6)} ${String(v.routes).padStart(6)} ${M(v.revenue).padStart(11)} ${M(avg).padStart(19)} ${M(v.cash).padStart(8)} ${v.loadFactor == null ? '    -' : (v.loadFactor * 100).toFixed(0).padStart(4) + '%'}${a.status !== 'ACTIVE' ? '  bankrupt wk ' + a.bankruptWeek : ''}`);
   }
   void rows;
 }
+// --dump FILE: the finished lab as JSON (the same shape as a checkpoint), to look into afterwards.
+if (opt('--dump', null)) writeFileSync(opt('--dump'), saveLab(lab));
 const types = {}; for (const j of lab.journal) types[j.type] = (types[j.type] ?? 0) + 1;
 const bot = lab.series.flatMap((w) => Object.values(w.airlines).map((v) => v.botMs)); const tick = lab.series.flatMap((w) => Object.values(w.airlines).map((v) => v.tickMs));
 const avg = (a) => (a.reduce((s, x) => s + x, 0) / Math.max(1, a.length)).toFixed(1);
@@ -53,6 +55,14 @@ const avg = (a) => (a.reduce((s, x) => s + x, 0) / Math.max(1, a.length)).toFixe
   const alive = lab.airlines.filter((a) => a.status === 'ACTIVE'); const med = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
   const yr = lab.series.slice(-52); const avgNet = (a) => { const v = yr.map((x) => x.airlines[a.id]?.net).filter((n) => n != null); return v.length ? v.reduce((s, n) => s + n, 0) / v.length : 0; };
   console.log(`\nSUMMARY world=${world} seed=${seed} skip=${skipHubs} flying=${alive.length}/${bots} median-fleet=${med(alive.map((a) => a.state.fleet.length))} median-profit/wk=${M(med(alive.map(avgNet)))} total-fleet=${alive.reduce((s, a) => s + a.state.fleet.length, 0)} total-profit/wk=${M(alive.reduce((s, a) => s + avgNet(a), 0))} bankrupt-weeks=[${lab.airlines.filter((a) => a.status !== 'ACTIVE').map((a) => a.bankruptWeek).join(',')}]`);
+}
+{
+  const yr = lab.series.slice(-52); const avgNet = (a) => { const v = yr.map((x) => x.airlines[a.id]?.net).filter((n) => n != null); return v.length ? v.reduce((s, n) => s + n, 0) / v.length : 0; };
+  const byTier = {}; for (const a of lab.airlines) (byTier[a.tier ?? tier] ??= []).push(a);
+  if (Object.keys(byTier).length > 1) for (const [t, xs] of Object.entries(byTier)) {
+    const alive = xs.filter((a) => a.status === 'ACTIVE');
+    console.log(`TIER ${t}: flying ${alive.length}/${xs.length} mean-fleet=${(alive.reduce((s, a) => s + a.state.fleet.length, 0) / Math.max(1, alive.length)).toFixed(0)} mean-profit/wk=${M(alive.reduce((s, a) => s + avgNet(a), 0) / Math.max(1, alive.length))} mean-cash=${M(alive.reduce((s, a) => s + (a.state.cash ?? 0), 0) / Math.max(1, alive.length))}`);
+  }
 }
 console.log(`Decisions made: ${Object.entries(types).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}`);
 console.log(`Decisions refused: ${Object.entries(lab.refusals).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => `${n}× ${k}`).join('; ') || 'none'}`);

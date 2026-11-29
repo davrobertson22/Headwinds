@@ -88,21 +88,35 @@ export function isAiAccount(account) {
 export const AI_ACCOUNT_WHERE = { authUserId: { startsWith: AI_AUTH_PREFIX } };
 
 /**
- * What each setting founds. Only `light` exists: the bot has one tier so far
- * (cautious), and Standard and Fierce are promises about tiers not built yet.
+ * What each setting founds. Both run the bot's one tier (cautious) — in Got it
+ * All it already plays like an upper-middle player, and the lab found no bigger
+ * appetite that made it earn more (claude/ai-airlines-tiers.md). The settings
+ * differ in how big each AI airline may grow:
+ *   light     a presence: 8 airlines of up to 40 aircraft
+ *   standard  8 airlines of up to 150: room to grow like a typical player
+ * A Fierce setting waits for the bot to learn second bases.
  * `maxFleet` bounds an AI airline's save, its share of the rival data every
  * player downloads, and the bot's thinking time (plan §9.8).
+ *
+ * LEGACY_LIGHT: worlds created before the settings were versioned (no
+ * `aiPresetV` in tickConfig — Got it All) keep the 100 their Light meant then.
+ * A world's preset is fixed at creation.
  */
 export const AI_PRESETS = {
-  light: { airlines: 8, tier: 'cautious', params: { maxFleet: 100 } },
+  light:    { airlines: 8, tier: 'cautious', params: { maxFleet: 40 } },
+  standard: { airlines: 8, tier: 'cautious', params: { maxFleet: 150 } },
 };
+export const AI_PRESET_VERSION = 2;
+const LEGACY_LIGHT = { airlines: 8, tier: 'cautious', params: { maxFleet: 100 } };
 export const AI_SETTINGS = Object.keys(AI_PRESETS);
 
 /** The world's AI preset, or null — null for every world created without the option. */
 export function aiPresetOf(worldOrTickConfig) {
   const tc = worldOrTickConfig?.tickConfig ?? worldOrTickConfig;
   const key = tc?.aiAirlines;
-  return typeof key === 'string' && Object.hasOwn(AI_PRESETS, key) ? { key, ...AI_PRESETS[key] } : null;
+  if (typeof key !== 'string' || !Object.hasOwn(AI_PRESETS, key)) return null;
+  if (key === 'light' && !(tc?.aiPresetV >= 2)) return { key, ...LEGACY_LIGHT };
+  return { key, ...AI_PRESETS[key] };
 }
 
 const slug = (name) => String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');

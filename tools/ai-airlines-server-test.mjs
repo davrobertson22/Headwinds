@@ -150,8 +150,8 @@ console.log('the world option');
 await t('only the settings that exist are accepted, and the two lists agree', () => {
   assert.deepEqual([...AI_AIRLINE_SETTINGS].sort(), [...AI_SETTINGS].sort(), 'worldConfig.AI_AIRLINE_SETTINGS and aiAirlines.AI_PRESETS have drifted apart');
   const ok = { lengthYears: 10, weeksPerDay: 24, visibility: 'PUBLIC', maxPlayers: 10 };
-  for (const v of [undefined, null, 'off', 'light']) validateWorldConfig({ ...ok, aiAirlines: v });
-  for (const v of ['standard', 'fierce', 'LIGHT', true, 8]) assert.throws(() => validateWorldConfig({ ...ok, aiAirlines: v }), /aiAirlines must be one of/, `accepted aiAirlines: ${v}`);
+  for (const v of [undefined, null, 'off', 'light', 'standard']) validateWorldConfig({ ...ok, aiAirlines: v });
+  for (const v of ['fierce', 'brutal', 'LIGHT', 'Standard', true, 8]) assert.throws(() => validateWorldConfig({ ...ok, aiAirlines: v }), /aiAirlines must be one of/, `accepted aiAirlines: ${v}`);
 });
 await t('a world carries the key only when its creator asked for AI airlines', async () => {
   const prisma = fakePrisma();
@@ -162,9 +162,27 @@ await t('a world carries the key only when its creator asked for AI airlines', a
   assert.equal(light.tickConfig.aiAirlines, 'light');
   assert.equal(aiPresetOf(plain), null); assert.equal(aiPresetOf(off), null);
   assert.equal(aiPresetOf(light).airlines, AI_PRESETS.light.airlines);
-  assert.equal(aiPresetOf({ tickConfig: { aiAirlines: 'fierce' } }), null, 'a setting with no preset must read as off, not crash');
+  assert.equal(aiPresetOf({ tickConfig: { aiAirlines: 'brutal' } }), null, 'a setting with no preset must read as off, not crash');
   assert.equal(serializeWorld(light, { playerCount: 0 }).aiAirlines, 'light');
   assert.equal(serializeWorld(plain, { playerCount: 0 }).aiAirlines, null);
+});
+await t('Light founds 8 airlines of up to 40 aircraft, Standard 8 of up to 150, on a bot tier that exists', async () => {
+  const { BOT_TIERS } = await import('../packages/engine/src/models/airlineBot.js');
+  const prisma = fakePrisma();
+  for (const [key, maxFleet] of [['light', 40], ['standard', 150]]) {
+    const w = await createWorld(prisma, { lengthYears: 10, weeksPerDay: 24, aiAirlines: key });
+    assert.equal(w.tickConfig.aiPresetV, 2, `${key}: the world was not stamped with the preset version`);
+    const p = aiPresetOf(w);
+    assert.equal(p.key, key); assert.equal(p.airlines, 8); assert.equal(p.params.maxFleet, maxFleet, `${key} caps at ${p.params.maxFleet}`);
+    assert.ok(BOT_TIERS[p.tier], `${key} runs bot tier "${p.tier}", which airlineBot.js does not have`);
+    assert.equal(serializeWorld(w, { playerCount: 0 }).aiAirlines, key);
+  }
+});
+await t('a Light world made before the presets were versioned (Got it All) keeps its 100-aircraft cap', async () => {
+  const legacy = { tickConfig: { aiAirlines: 'light' } };
+  assert.equal(aiPresetOf(legacy).params.maxFleet, 100);
+  assert.equal(aiPresetOf(legacy).airlines, 8);
+  assert.equal(aiPresetOf({ tickConfig: { aiAirlines: 'light', aiPresetV: 2 } }).params.maxFleet, 40);
 });
 await t('only an admin world can have them while the feature is on trial', async () => {
   await assert.rejects(() => createWorld(fakePrisma(), { lengthYears: 10, weeksPerDay: 24, aiAirlines: 'light', ownerAccountId: 'someone', password: 'secret1' }), /Only an admin/);

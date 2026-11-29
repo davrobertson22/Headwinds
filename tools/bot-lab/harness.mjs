@@ -88,9 +88,12 @@ export function createLab({ world = 'modern', bots = 8, tier = 'cautious', param
   if (!tickConfig) throw new Error(`unknown lab world "${world}" — one of ${Object.keys(LAB_WORLDS).join(', ')}`);
   const w = { id: `lab-${seed}`, name: typeof world === 'string' ? world : 'custom', status: 'RUNNING', visibility: 'PRIVATE', lengthYears: 100, weeksPerDay,
               currentWeek: 1, currentYear: 1, maxPlayers: 50, worldSeed: seed, tickConfig: { ...tickConfig } };
+  // `tier` may list several ('cautious,standard,fierce'): the airlines take them in turn,
+  // so the tiers fly the same world against each other.
+  const tiers = String(tier).split(',').map((t) => t.trim()).filter(Boolean);
   const airlines = labHubs(bots + skipHubs).slice(skipHubs).map((hub, i) => {
     const name = COMPETITOR_AIRLINES[i % COMPETITOR_AIRLINES.length].name;
-    return { id: `bot${i + 1}`, worldId: w.id, name, hub, homeCountry: null, status: 'ACTIVE', account: {}, isBot: true, joinedWeek: 1, restarts: 0, restartedWeek: null,
+    return { id: `bot${i + 1}`, tier: tiers[i % tiers.length], worldId: w.id, name, hub, homeCountry: null, status: 'ACTIVE', account: {}, isBot: true, joinedWeek: 1, restarts: 0, restartedWeek: null,
              week: 1, version: 0, state: seedAirlineState(w, { airlineName: name, hub }) };
   });
   return { world: w, airlines, tier, params, memory: Object.fromEntries(airlines.map((a) => [a.id, newBotMemory()])), marketDevPairs: {}, series: [], journal: [], refusals: {}, weeks: 0 };
@@ -148,7 +151,7 @@ export async function stepLab(lab, { onTurn = null } = {}) {
     if (a.isBot) {
       seedRandom(`bot:${toIndex}:${a.id}`);
       const t0 = performance.now(); const f0 = botStats.forecasts;
-      turn = runBotTurn(st, lab.memory[a.id], { ...botDeps, tier: lab.tier, params: lab.params });
+      turn = runBotTurn(st, lab.memory[a.id], { ...botDeps, tier: a.tier ?? lab.tier, params: lab.params });
       botMs = performance.now() - t0; lab.forecasts = (lab.forecasts ?? 0) + botStats.forecasts - f0;
       st = turn.state; lab.memory[a.id] = turn.memory;
       for (const x of turn.actions) lab.journal.push({ week: lab.weeks + 1, airline: a.id, ...x });

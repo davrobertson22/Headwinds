@@ -19,7 +19,7 @@ import { rebaseStateCalendar } from './calendar.mjs';
 import { splitLogo } from './logoColumn.mjs';
 import { liveStatColumns, weeksFlownOf } from './liveStats.mjs';
 import { seedWorldMarket } from './marketService.mjs';
-import { aiPresetOf, AI_ACCOUNT_WHERE } from './aiAirlines.mjs';
+import { aiPresetOf, AI_ACCOUNT_WHERE, AI_PRESET_VERSION } from './aiAirlines.mjs';
 import { worldEconomyAt } from './worldEconomy.mjs';
 
 function httpError(statusCode, message) {
@@ -258,7 +258,9 @@ export async function createWorld(prisma, {
     // AI airlines (lib/aiAirlines.mjs): airlines run by the engine's bot, founded
     // when the world starts. Fixed at creation; the key is only written when
     // the creator asked for them, so every other world stays keyless.
-    ...(aiAirlines != null && aiAirlines !== 'off' ? { aiAirlines } : {}),
+    // aiPresetV says which version of the setting it was made with, so a later
+    // change to a preset never changes a world already running (lib/aiAirlines.mjs).
+    ...(aiAirlines != null && aiAirlines !== 'off' ? { aiAirlines, aiPresetV: AI_PRESET_VERSION } : {}),
     // Event world (see eventOf in worldConfig.mjs).
     ...(eventConfig ? { event: eventConfig } : {}),
     ...(timed ?? {}),

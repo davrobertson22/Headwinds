@@ -255,7 +255,7 @@ export function paceLabel(weeksPerDay) {
 // Admins may pass custom length/pace/capital/demand — validated to bounds, not to
 // the preset arrays (those are just dropdown quick-picks in the UI).
 /** The AI-airline settings a world can be created with, besides 'off' (the presets are in lib/aiAirlines.mjs). */
-export const AI_AIRLINE_SETTINGS = ['light'];
+export const AI_AIRLINE_SETTINGS = ['light', 'standard'];   // kept equal to AI_PRESETS' keys (tools/ai-airlines-server-test.mjs)
 
 export function validateWorldConfig({
   lengthYears, weeksPerDay, visibility, maxPlayers, startingCapital, demandMultiplier, scheduledStartAt, gateScarcity,
@@ -301,8 +301,7 @@ export function validateWorldConfig({
   if (customCatering != null && typeof customCatering !== 'boolean') {
     throw badRequest('customCatering must be true or false');
   }
-  // AI airlines (lib/aiAirlines.mjs). Only the settings that exist: Standard
-  // and Fierce wait for bot tiers that have not been built.
+  // AI airlines (lib/aiAirlines.mjs). Only the settings that have a preset.
   if (aiAirlines != null && aiAirlines !== 'off' && !AI_AIRLINE_SETTINGS.includes(aiAirlines)) {
     throw badRequest(`aiAirlines must be one of: off, ${AI_AIRLINE_SETTINGS.join(', ')}`);
   }
