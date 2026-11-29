@@ -64,6 +64,7 @@ const avg = (a) => (a.reduce((s, x) => s + x, 0) / Math.max(1, a.length)).toFixe
     console.log(`TIER ${t}: flying ${alive.length}/${xs.length} mean-fleet=${(alive.reduce((s, a) => s + a.state.fleet.length, 0) / Math.max(1, alive.length)).toFixed(0)} mean-profit/wk=${M(alive.reduce((s, a) => s + avgNet(a), 0) / Math.max(1, alive.length))} mean-cash=${M(alive.reduce((s, a) => s + (a.state.cash ?? 0), 0) / Math.max(1, alive.length))}`);
   }
 }
+{ const based = lab.airlines.filter((a) => (lab.memory[a.id]?.bases ?? []).length); if (based.length) console.log(`Bases opened: ${based.map((a) => `${a.name} ${a.hub}→${lab.memory[a.id].bases.join('+')}`).join('; ')}`); }
 console.log(`Decisions made: ${Object.entries(types).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}`);
 console.log(`Decisions refused: ${Object.entries(lab.refusals).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => `${n}× ${k}`).join('; ') || 'none'}`);
 console.log(`Bankruptcies: ${lab.airlines.filter((a) => a.status !== 'ACTIVE').length} of ${bots}`);

@@ -88,13 +88,14 @@ export function isAiAccount(account) {
 export const AI_ACCOUNT_WHERE = { authUserId: { startsWith: AI_AUTH_PREFIX } };
 
 /**
- * What each setting founds. Both run the bot's one tier (cautious) — in Got it
- * All it already plays like an upper-middle player, and the lab found no bigger
- * appetite that made it earn more (claude/ai-airlines-tiers.md). The settings
- * differ in how big each AI airline may grow:
+ * What each setting founds (claude/ai-airlines-tiers.md). Light and Standard run
+ * the cautious tier — in Got it All it already plays like an upper-middle player,
+ * and the lab found no bigger appetite that made it earn more:
  *   light     a presence: 8 airlines of up to 40 aircraft
  *   standard  8 airlines of up to 150: room to grow like a typical player
- * A Fierce setting waits for the bot to learn second bases.
+ *   fierce    8 airlines of up to 250 that open up to 3 more bases once their hub
+ *             runs dry (the fierce tier): 14–200% more profit than the cautious
+ *             tier at the same hub after four years in the lab
  * `maxFleet` bounds an AI airline's save, its share of the rival data every
  * player downloads, and the bot's thinking time (plan §9.8).
  *
@@ -105,6 +106,7 @@ export const AI_ACCOUNT_WHERE = { authUserId: { startsWith: AI_AUTH_PREFIX } };
 export const AI_PRESETS = {
   light:    { airlines: 8, tier: 'cautious', params: { maxFleet: 40 } },
   standard: { airlines: 8, tier: 'cautious', params: { maxFleet: 150 } },
+  fierce:   { airlines: 8, tier: 'fierce',   params: { maxFleet: 250 } },
 };
 export const AI_PRESET_VERSION = 2;
 const LEGACY_LIGHT = { airlines: 8, tier: 'cautious', params: { maxFleet: 100 } };

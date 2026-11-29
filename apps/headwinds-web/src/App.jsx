@@ -814,14 +814,16 @@ export function CreateWorld({ token, me, onCreated, initialOpen = false, initial
                 <option value="off">Off</option>
                 <option value="light">Light — 8 airlines, up to 40 aircraft each</option>
                 <option value="standard">Standard — 8 airlines, up to 150 aircraft each</option>
+                <option value="fierce">Fierce — 8 airlines, up to 250 aircraft, open extra bases</option>
               </select>
               <span className="muted">{aiAirlines === 'off' ? 'Off (default) — players only' : 'ON — founded when the world starts'}</span>
             </span>
             <span className="muted small">
               Airlines run by the game, on the same rules and actions as a player's. Their names end
               in (AI). They take gates and delivery slots like anyone, but no player seat, trophy or
-              podium place. Both settings play the same way — about an upper-middle player — and differ
-              in how big each AI airline may grow. On trial: admin worlds only.
+              podium place. Light and Standard play the same way — about an upper-middle player — and
+              differ in how big each AI airline may grow. Fierce airlines also open up to three more
+              bases when their hub runs out of good routes. On trial: admin worlds only.
             </span>
           </label>
         )}

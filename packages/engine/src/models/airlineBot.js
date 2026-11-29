@@ -72,7 +72,9 @@
 //
 // WHAT THE CAUTIOUS TIER DOES NOT DO: choose cabins or seat products, market,
 // borrow to grow, open a second base, fly cargo, add a second aircraft to a route,
-// answer codeshare or alliance requests. Those are the competent and expert tiers.
+// answer codeshare or alliance requests. The FIERCE tier opens further bases (see
+// BOT_TIERS.fierce); the lab found the rest of that list either did not help or
+// is not built (claude/ai-airlines-tiers.md).
 //
 // PURE apart from `apply`: (state, memory) in, (state, memory, actions) out. The
 // memory is plain JSON the caller persists between turns. No Math.random — the
@@ -174,8 +176,23 @@ export const BOT_TIERS = {
     typeShortlist: 3,
     maxRentShare: 0.012,     // a type is affordable when a week's rent is at most this share of cash
     maxFixedShare: 0.035,    // … and its whole weekly fixed cost at most this share
+    // ── bases (the fierce tier; 0 here: the cautious airline flies from its hub only) ──
+    maxBases: 0,             // further bases it may open, at airports it already flies to
+    baseAfterWeeks: 8,       // weeks running with nothing at the existing bases worth ordering for …
+    baseMinFleet: 12,        // … with at least this many aircraft …
+    baseCashAircraft: 3,     // … and cash for this many aircraft's start-up above the reserve
+    baseCandidates: 5,       // airports looked at when choosing one
+    baseEvery: 26,           // weeks between opening bases
   },
 };
+
+// FIERCE (Dave, 2026-11-29: "Fierce next"): the cautious manager that, once its
+// hub has nothing left worth an aircraft, opens another base at a big airport it
+// already flies to and grows from there too. claude/ai-airlines-tiers.md: no
+// bigger appetite beat the cautious tier in the lab (more aircraft, same or less
+// profit); what stops it is that every bot runs out of markets at one hub and
+// sits on cash. A second base is a move every strong player makes.
+BOT_TIERS.fierce = { ...BOT_TIERS.cautious, maxBases: 3, baseAfterWeeks: 4 };
 
 export function newBotMemory() {
   return { v: BOT_MEMORY_VERSION, started: false, loss: {}, tailLoss: {}, idle: {}, full: {}, skip: {}, optedOut: {}, types: null, typesAt: null, typesDue: null, typesCash: null, bridgeAt: null, ranks: {}, promised: {} };
@@ -185,6 +202,9 @@ const absWeekOf = (s) => (((Number(s?.year) || 1) - 1) * 52) + (Number(s?.week) 
 const pairKey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
 const typeOf = (a) => getAircraftType(a?.typeId);
 const otherEnd = (r, hub) => (r.origin === hub ? r.destination : r.origin);
+// A destination left alone after a loss or a refusal, per base: plain code at the
+// hub (the key memories have always used), base>code elsewhere.
+const skipKey = (state, base, code) => (!base || base === state?.hub ? code : `${base}>${code}`);
 
 // How hard to look, by the size of the network. One forecast costs more the
 // more routes there are (it re-works the connections through the hub: 0.4 ms
@@ -296,8 +316,8 @@ const gatesShort = (state, used, code, freq) => Math.max(0, Math.ceil(((used[cod
  * it needs. The far end pays for whole gates; the hub's are shared by every
  * route, so the route carries its share of the next one.
  */
-export function gateCostOf(state, used, code, freq) {
-  const hub = state?.hub;
+export function gateCostOf(state, used, code, freq, base = null) {
+  const hub = base ?? state?.hub;
   const there = gatesHeld(state, code); const short = gatesShort(state, used, code, freq);
   const far = short > 0 ? weeklyGateFeeAt(state, code, there + short) - weeklyGateFeeAt(state, code, there) : 0;
   const here = gatesHeld(state, hub);
@@ -347,15 +367,16 @@ function forecast(state, aircraft, hub, code, freq, ticketPrice) {
  *   sweep       a short look (`sweepMarkets`), not kept: for comparing every leasable type
  * @returns {Array<{ code, freq, ticketPrice, profit, hours, perFlight, ref, k }>}
  */
-export function rankOpenRoutes(state, aircraft, memory, P = BOT_TIERS.cautious, { exclude = null, sweep = false } = {}) {
+export function rankOpenRoutes(state, aircraft, memory, P = BOT_TIERS.cautious, { exclude = null, sweep = false, base = null } = {}) {
   const type = typeOf(aircraft);
-  const hub = state?.hub;
+  const hub = base ?? state?.hub;
   if (!type || !hub) return [];
   const now = absWeekOf(state);
+  const rankKey = hub === state.hub ? type.id : `${type.id}@${hub}`;
   const served = new Set((state.routes ?? []).map((r) => pairKey(r.origin, r.destination)));
-  const open = (code) => !served.has(pairKey(hub, code)) && !((memory?.skip?.[code] ?? 0) > now);
+  const open = (code) => !served.has(pairKey(hub, code)) && !((memory?.skip?.[skipKey(state, hub, code)] ?? 0) > now);
   const give = (rows) => rows.filter((r) => !exclude?.has(r.code)).map((r) => ({ ...r, hours: r.perFlight * r.freq }));
-  const held = memory?.ranks?.[type.id];
+  const held = memory?.ranks?.[rankKey];
   const e = effort(state, P);
   const limit = sweep ? scaled(P.sweepMarkets, e, 2) : scaled(P.candidates, e, P.rankKeep);
   const house = houseFare(state, P);
@@ -389,13 +410,13 @@ export function rankOpenRoutes(state, aircraft, memory, P = BOT_TIERS.cautious, 
       const ticketPrice = Math.max(1, Math.round(ref * k));
       const flying = forecast(state, aircraft, hub, m.code, freq, ticketPrice);
       if (flying == null) continue;
-      const profit = Math.round(flying * P.availability - gateCostOf(state, used, m.code, freq));
+      const profit = Math.round(flying * P.availability - gateCostOf(state, used, m.code, freq, hub));
       if (profit > 0 && (!top || profit > top.profit)) top = { code: m.code, freq, ticketPrice, profit, perFlight: Math.round(perFlight * 1000) / 1000, ref, k };
     }
     if (top) out.push(top);
   }
   out.sort((x, y) => y.profit / (y.perFlight * y.freq) - x.profit / (x.perFlight * x.freq) || (x.code < y.code ? -1 : 1));
-  if (memory && !sweep) { memory.ranks = memory.ranks ?? {}; memory.ranks[type.id] = { at: now, all, rows: out }; }
+  if (memory && !sweep) { memory.ranks = memory.ranks ?? {}; memory.ranks[rankKey] = { at: now, all, rows: out }; }
   return give(out);
 }
 
@@ -407,12 +428,12 @@ export function rankOpenRoutes(state, aircraft, memory, P = BOT_TIERS.cautious, 
  * flights and a thin one fewer.
  * @returns {{ routes: Array<{code, freq, ticketPrice, profit, hours}>, profit: number, hours: number }}
  */
-export function planTailWeek(state, aircraft, memory, P = BOT_TIERS.cautious, { exclude = null, quick = false, sweep = false, spareHours = null } = {}) {
-  const hub = state?.hub;
+export function planTailWeek(state, aircraft, memory, P = BOT_TIERS.cautious, { exclude = null, quick = false, sweep = false, spareHours = null, base = null } = {}) {
+  const hub = base ?? state?.hub;
   const used = slotsUsed(state);
   let spare = (spareHours ?? (maxWeeklyBlockHoursFor(state) - tailHoursUsed(state, aircraft)));
   if (spare - P.hoursMargin < P.minSpareHours) return { routes: [], profit: 0, hours: 0 };
-  const ranked = rankOpenRoutes(state, aircraft, memory, P, { exclude, sweep });
+  const ranked = rankOpenRoutes(state, aircraft, memory, P, { exclude, sweep, base: hub });
   const rate = (x) => x.profit / x.hours;
   const hourPrice = ranked.length > P.maxRoutesPerTail ? rate(ranked[P.maxRoutesPerTail]) : 0;
   const routes = []; let profit = 0; let hours = 0; let refined = 0;
@@ -433,7 +454,7 @@ export function planTailWeek(state, aircraft, memory, P = BOT_TIERS.cautious, { 
           const ticketPrice = Math.max(1, Math.round(c.ref * k));
           const flying = forecast(state, aircraft, hub, c.code, f, ticketPrice);
           if (flying == null) continue;
-          const p = flying * P.availability - gateCostOf(state, used, c.code, f);
+          const p = flying * P.availability - gateCostOf(state, used, c.code, f, hub);
           if (p <= 0) continue;
           const cand = { ...c, freq: f, ticketPrice, profit: p, hours: c.perFlight * f, k };
           if (!best || value(cand) > value(best) + 1) best = cand;
@@ -447,7 +468,7 @@ export function planTailWeek(state, aircraft, memory, P = BOT_TIERS.cautious, { 
     routes.push({ code: best.code, freq: best.freq, ticketPrice: best.ticketPrice, profit: best.profit, hours: best.hours });
     profit += best.profit; hours += best.hours; spare -= best.hours;
   }
-  return { routes, profit, hours };
+  return { routes, profit, hours, base: hub };
 }
 
 /**
@@ -457,7 +478,7 @@ export function planTailWeek(state, aircraft, memory, P = BOT_TIERS.cautious, { 
  * a young airline starts on small aircraft and bigger ones unlock as it earns.
  * @returns {Array<{ id, score, weekly }>}  score = weekly ÷ fixed cost; only types that would pay
  */
-export function compareTypes(state, memory, P = BOT_TIERS.cautious, canLease = () => true) {
+export function compareTypes(state, memory, P = BOT_TIERS.cautious, canLease = () => true, base = null) {
   const cy = calendarYear(state); const cash = Math.max(0, Number(state?.cash) || 0); const cap = maxWeeklyBlockHoursFor(state);
   return AIRCRAFT_TYPES
     .filter((t) => !t.freighter && !t.doubleDeck && (t.seats ?? 0) >= 20
@@ -467,7 +488,7 @@ export function compareTypes(state, memory, P = BOT_TIERS.cautious, canLease = (
     .map((t) => {
       const fixed = tailFixedCost(state, t, P);
       const probe = { id: '__bot_probe__', typeId: t.id, config: defaultConfig(t.seats), ageWeeks: eraDeliveredAgeWeeks(t, cy) };
-      const weekly = planTailWeek(state, probe, memory, P, { quick: true, sweep: true, spareHours: cap }).profit - fixed;
+      const weekly = planTailWeek(state, probe, memory, P, { quick: true, sweep: true, spareHours: cap, base }).profit - fixed;
       return { id: t.id, score: weekly / fixed, weekly: Math.round(weekly) };
     })
     .filter((x) => x.score > 0)
@@ -509,7 +530,7 @@ export function runBotTurn(state, memory, { apply, canLease = () => true, explai
   setPlayerTurnTimes(state?.turnTimes ?? null);
   const P = { ...(BOT_TIERS[tier] ?? BOT_TIERS.cautious), ...(params ?? {}) };
   const mem = { ...newBotMemory(), ...JSON.parse(JSON.stringify(memory ?? {})), v: BOT_MEMORY_VERSION };
-  const actions = []; const refused = [];
+  const actions = []; const refused = []; const notes = [];
   let st = state;
   if (!st || st.phase === 'bankrupt') return { state: st, memory: mem, actions, refused };
   const now = absWeekOf(st);
@@ -534,12 +555,17 @@ export function runBotTurn(state, memory, { apply, canLease = () => true, explai
   const routesOf = (id) => (st.routes ?? []).filter((r) => r.aircraftId === id);
   const flyingIds = () => new Set([...(st.routes ?? []), ...(st.cargoRoutes ?? [])].map((r) => r.aircraftId));
   const passengerTails = () => (st.fleet ?? []).filter((a) => !isOutOfService(a) && a.status !== 'retired' && !typeOf(a)?.freighter);
+  // Bases: the hub, and any the fierce tier has opened (mem.bases). A route
+  // belongs to the base it flies from; an aircraft to the base of its routes.
+  const bases = () => [st.hub, ...(mem.bases ?? []).filter((b) => b && b !== st.hub)];
+  const baseOfRoute = (r) => { const bs = bases(); return bs.includes(r.origin) ? r.origin : bs.includes(r.destination) ? r.destination : st.hub; };
+  const tailBase = (a) => { const r = routesOf(a.id)[0]; return r ? baseOfRoute(r) : null; };
   const closeRoute = (r) => {
-    const other = otherEnd(r, st.hub);
+    const base = baseOfRoute(r); const other = otherEnd(r, base);
     if (!act({ type: 'CLOSE_ROUTE', routeId: r.id }, (b, a) => a.routes.length < b.routes.length)) return false;
     delete mem.loss[r.id];
-    mem.skip[other] = now + P.skipWeeks;          // it lost money; do not walk straight back in
-    if (!(st.routes ?? []).some((x) => x.origin === other || x.destination === other)) {
+    mem.skip[skipKey(st, base, other)] = now + P.skipWeeks;          // it lost money; do not walk straight back in
+    if (!bases().includes(other) && !(st.routes ?? []).some((x) => x.origin === other || x.destination === other)) {
       act({ type: 'REMOVE_GATE', airportCode: other }, (b, a) => gatesAt(a, other) < gatesAt(b, other), 'gate kept');
     }
     return true;
@@ -566,7 +592,7 @@ export function runBotTurn(state, memory, { apply, canLease = () => true, explai
     if (isMultiStop(r) || (r.weeksOpen ?? 0) < P.rampWeeks) continue;
     const rr = resultOf.get(r.id); if (!rr) continue;
     // … less the gates it keeps at the far end (its share, if routes share them).
-    const far = otherEnd(r, st.hub);
+    const far = otherEnd(r, baseOfRoute(r));
     const gateShare = weeklyGateFeeAt(st, far, gatesAt(st, far)) * (r.weeklyFrequency ?? 0) / Math.max(1, usedNow[far] ?? 0);
     const n = (rr.profit ?? 0) - gateShare < 0 ? (mem.loss[r.id] ?? 0) + 1 : Math.max(0, (mem.loss[r.id] ?? 0) - 1);
     if (n < P.lossWeeks) { mem.loss[r.id] = n; continue; }
@@ -637,7 +663,7 @@ export function runBotTurn(state, memory, { apply, canLease = () => true, explai
     for (const r of st.routes ?? []) {
       const promise = mem.promised[r.id]; const rr = resultOf.get(r.id);
       if (!(promise > 0) || !rr || (r.weeksOpen ?? 0) < P.rampWeeks) continue;
-      const far = otherEnd(r, st.hub);
+      const far = otherEnd(r, baseOfRoute(r));
       got += (rr.profit ?? 0) - weeklyGateFeeAt(st, far, gatesAt(st, far)) * (r.weeklyFrequency ?? 0) / Math.max(1, usedNow[far] ?? 0);
       said += promise; n++;
     }
@@ -712,22 +738,22 @@ export function runBotTurn(state, memory, { apply, canLease = () => true, explai
   //    hours allow; a parked one must first show a week's plan that covers what
   //    it costs to keep, or it is left for step 7.
   const cap = maxWeeklyBlockHoursFor(st);
-  const openRoute = (a, r) => {
+  const openRoute = (a, r, base = st.hub) => {
     const used = slotsUsed(st);
-    for (const code of [st.hub, r.code]) {
+    for (const code of [base, r.code]) {
       for (let n = Math.min(3, gatesShort(st, used, code, r.freq)); n > 0; n--) {
         if (!act({ type: 'ADD_GATE', airportCode: code }, (b, x) => gatesAt(x, code) > gatesAt(b, code), `no gate available at ${code}`)) break;
       }
     }
-    const add = { type: 'ADD_ROUTE', origin: st.hub, destination: r.code, aircraftId: a.id, weeklyFrequency: r.freq, ticketPrice: r.ticketPrice };
+    const add = { type: 'ADD_ROUTE', origin: base, destination: r.code, aircraftId: a.id, weeklyFrequency: r.freq, ticketPrice: r.ticketPrice };
     const added = (b, x) => x.routes.length > b.routes.length;
     let ok = act(add, added, 'route refused');
     if (!ok && /gate|slot/i.test(refused.at(-1)?.why ?? '')) {
       // Out of slots at one end: one more gate each side, then one retry.
-      for (const code of [st.hub, r.code]) act({ type: 'ADD_GATE', airportCode: code }, (b, x) => gatesAt(x, code) > gatesAt(b, code), `no gate available at ${code}`);
+      for (const code of [base, r.code]) act({ type: 'ADD_GATE', airportCode: code }, (b, x) => gatesAt(x, code) > gatesAt(b, code), `no gate available at ${code}`);
       ok = act(add, added, 'route refused');
     }
-    if (!ok) mem.skip[r.code] = now + P.skipWeeks;
+    if (!ok) mem.skip[skipKey(st, base, r.code)] = now + P.skipWeeks;
     else { const made = (st.routes ?? []).at(-1); if (made?.aircraftId === a.id) mem.promised[made.id] = Math.round(r.profit); }
     return ok;
   };
@@ -740,11 +766,20 @@ export function runBotTurn(state, memory, { apply, canLease = () => true, explai
     const spare = cap - tailHoursUsed(st, a);
     if (spare - P.hoursMargin < P.minSpareHours || routesOf(a.id).length >= P.maxRoutesPerTail) { mem.full[a.id] = now + P.recheckWeeks; continue; }
     if (plans >= scaled(P.maxPlansPerTurn, effort(st, P), 2)) { moreToPlace = moreToPlace || parked; continue; }
-    const known = spare <= (nothingFor[a.typeId] ?? -1);
+    const home = parked ? null : tailBase(a);
+    const nk = `${a.typeId}@${home ?? '*'}`;
+    const known = spare <= (nothingFor[nk] ?? -1);
     if (!known) plans++;
     botStats.tag = 'assign';
-    const plan = known ? { routes: [], profit: 0 } : planTailWeek(st, a, mem, P);
-    if (!plan.routes.length) nothingFor[a.typeId] = Math.max(nothingFor[a.typeId] ?? -1, spare);
+    let plan = { routes: [], profit: 0, base: home ?? st.hub };
+    if (!known) {
+      // Flying: it extends from its own base. Parked or new: the best week at any base.
+      for (const b of home ? [home] : bases()) {
+        const p = planTailWeek(st, a, mem, P, { base: b });
+        if (p.routes.length && (!plan.routes.length || p.profit > plan.profit)) plan = p;
+      }
+    }
+    if (!plan.routes.length) nothingFor[nk] = Math.max(nothingFor[nk] ?? -1, spare);
     if (!plan.routes.length || (parked && !(plan.profit * trust > tailCarryCost(st, a, P)))) {
       if (parked) { mem.idle[a.id] = (mem.idle[a.id] ?? 0) + 1; stuck.push(a); } else mem.full[a.id] = now + P.recheckWeeks;
       continue;
@@ -753,7 +788,7 @@ export function runBotTurn(state, memory, { apply, canLease = () => true, explai
     for (const r of plan.routes) {
       if (opened >= P.maxAssignPerTurn || routesOf(a.id).length >= P.maxRoutesPerTail) break;
       left--;
-      if (openRoute(a, r)) { opened++; any = true; }
+      if (openRoute(a, r, plan.base)) { opened++; any = true; }
     }
     if (any) delete mem.idle[a.id];
     else if (parked) { mem.idle[a.id] = (mem.idle[a.id] ?? 0) + 1; stuck.push(a); }
@@ -801,6 +836,38 @@ export function runBotTurn(state, memory, { apply, canLease = () => true, explai
     let committed = (st.pendingOrders ?? []).reduce((s, o) => { const t = getAircraftType(o.typeId); return s + (t ? founding * P.startupShare : 0); }, 0);
     const affordable = (t) => st.cash - committed - upfrontFor(t) > reserve;
     const probe = (t) => ({ id: '__bot_probe__', typeId: t.id, config: defaultConfig(t.seats), ageWeeks: eraDeliveredAgeWeeks(t, cy) });
+    // Open a base (fierce): nothing at the bases it has is worth an aircraft, week
+    // after week, with cash to start one. The candidates are the big airports it
+    // already flies to; the one where a new aircraft's week clears its costs by
+    // the most becomes a base — priced with the player's own forecast, as any
+    // route is, for the types that would pay best from there.
+    const dry = () => {
+      mem.dryWeeks = (mem.dryWeeks ?? 0) + 1;
+      if (!(P.maxBases > 0) || (mem.bases ?? []).length >= P.maxBases || mem.dryWeeks < P.baseAfterWeeks) return;
+      if ((st.fleet ?? []).length < P.baseMinFleet || (mem.baseAt != null && now - mem.baseAt < P.baseEvery)) return;
+      const bs = bases();
+      const cands = [...new Set((st.routes ?? []).filter((r) => !isMultiStop(r)).map((r) => otherEnd(r, baseOfRoute(r))))]
+        .filter((c) => !bs.includes(c)).map((c) => getAirport(c)).filter((ap) => ap && (ap.tier === 'mega' || ap.tier === 'major'))
+        .sort((x, y) => (y.tier === 'mega') - (x.tier === 'mega') || (y.population ?? 0) - (x.population ?? 0) || (x.code < y.code ? -1 : 1))
+        .slice(0, P.baseCandidates);
+      mem.baseAt = now;            // looked: the next look is `baseEvery` weeks away, found or not
+      let best = null;
+      botStats.tag = 'base';
+      for (const ap of cands) {
+        const types = compareTypes(st, mem, P, canLease, ap.code).slice(0, P.typeShortlist).map((x) => getAircraftType(x.id)).filter(Boolean);
+        for (const t of types) {
+          if (!affordable(t) || !(st.cash - committed - reserve > P.baseCashAircraft * upfrontFor(t))) continue;
+          const fixed = tailFixedCost(st, t, P);
+          const plan = planTailWeek(st, probe(t), mem, P, { quick: true, spareHours: cap, base: ap.code });
+          const score = (plan.profit * trust - fixed) / fixed;
+          if (score > P.minNetShare && (!best || score > best.score)) best = { code: ap.code, score, typeId: t.id };
+        }
+      }
+      if (!best) { refused.push({ action: { type: 'OPEN_BASE' }, why: 'no airport it flies to would pay for an aircraft based there' }); return; }
+      mem.bases = [...(mem.bases ?? []), best.code]; mem.dryWeeks = 0;
+      mem.typesDue = now;          // rank the types again next week, with the new base among them
+      notes.push({ note: 'base', code: best.code, week: now });
+    };
 
     // Which types are worth leasing, re-ranked every few weeks by what a tail
     // would earn in a week of routes after everything it costs to have.
@@ -812,17 +879,30 @@ export function runBotTurn(state, memory, { apply, canLease = () => true, explai
       || (now - mem.typesAt >= P.recheckWeeks && (mem.types.length === 0 || st.cash > 2 * Math.max(1, mem.typesCash ?? Infinity)));
     if (stale) {
       botStats.tag = 'types';
-      mem.types = compareTypes(st, mem, P, canLease).slice(0, P.typeShortlist).map((x) => x.id);
+      // At every base: a type earns its place by its best base.
+      const byId = new Map();
+      for (const b of bases()) for (const x of compareTypes(st, mem, P, canLease, b === st.hub ? null : b)) if (!byId.has(x.id) || x.score > byId.get(x.id).score) byId.set(x.id, x);
+      mem.types = [...byId.values()].sort((x, y) => y.score - x.score || (x.id < y.id ? -1 : 1)).slice(0, P.typeShortlist).map((x) => x.id);
       mem.typesDue = now + P.typesEvery + (mem.typesAt == null ? [...String(st.hub ?? '')].reduce((n, c) => n + c.charCodeAt(0), 0) % P.typesEvery : 0);
       mem.typesAt = now; mem.typesCash = Math.round(st.cash);
     }
     const shortlist = mem.types.map((id) => getAircraftType(id)).filter((t) => t && canLease(st, t.id));
-    if (!shortlist.length) { refused.push({ action: { type: 'ORDER_AIRCRAFT' }, why: 'nothing leasable would pay its way' }); break grow; }
+    if (!shortlist.length) { refused.push({ action: { type: 'ORDER_AIRCRAFT' }, why: 'nothing leasable would pay its way' }); dry(); break grow; }
     if (!shortlist.some(affordable)) { refused.push({ action: { type: 'ORDER_AIRCRAFT' }, why: 'cash would fall below the reserve' }); break grow; }
     // Aircraft already on order will take the best open routes first.
     botStats.tag = 'grow';
-    const spoken = new Set();
-    for (const o of st.pendingOrders ?? []) { const t = getAircraftType(o.typeId); if (!t || t.freighter) continue; for (const r of planTailWeek(st, probe(t), mem, P, { quick: true, spareHours: cap, exclude: spoken }).routes) spoken.add(r.code); }
+    // Destinations already spoken for, per base (a pair is a base and a destination).
+    const spokenBy = {}; const spokenAt = (b) => (spokenBy[b] ??= new Set());
+    // A new aircraft's best week of routes at any base.
+    const bestPlan = (t) => {
+      let best = null;
+      for (const b of bases()) {
+        const p = planTailWeek(st, probe(t), mem, P, { quick: true, spareHours: cap, exclude: spokenAt(b), base: b });
+        if (!best || p.profit > best.profit) best = p;
+      }
+      return best ?? { routes: [], profit: 0, hours: 0, base: st.hub };
+    };
+    for (const o of st.pendingOrders ?? []) { const t = getAircraftType(o.typeId); if (!t || t.freighter) continue; const p = bestPlan(t); for (const r of p.routes) spokenAt(p.base).add(r.code); }
     const size = (s) => (s.fleet ?? []).length + (s.pendingOrders ?? []).length;
     while (room-- > 0) {
       const pending = st.pendingOrders ?? [];
@@ -830,21 +910,22 @@ export function runBotTurn(state, memory, { apply, canLease = () => true, explai
       for (const t of shortlist) {
         if (!affordable(t) || !canLease(st, t.id)) continue;
         const fixed = tailFixedCost(st, t, P);
-        const plan = planTailWeek(st, probe(t), mem, P, { quick: true, spareHours: cap, exclude: spoken });
+        const plan = bestPlan(t);
         if (!(plan.profit * trust > fixed)) continue;
         const cand = { t, fixed, plan, score: (plan.profit * trust - fixed) / fixed, queued: pending.filter((o) => o.typeId === t.id).length };
         // Shortest delivery queue first (frames of one type arrive one after another), then best return.
         if (!pick || cand.queued < pick.queued || (cand.queued === pick.queued && cand.score > pick.score)) pick = cand;
       }
-      if (!pick) { refused.push({ action: { type: 'ORDER_AIRCRAFT' }, why: shortlist.some(affordable) ? 'no week of routes would pay for another aircraft' : 'cash would fall below the reserve' }); break; }
-      if (!(pick.score > P.minNetShare)) { refused.push({ action: { type: 'ORDER_AIRCRAFT', typeId: pick.t.id }, why: 'the best week of routes does not clear the aircraft\'s costs with room to spare' }); break; }
+      if (!pick) { refused.push({ action: { type: 'ORDER_AIRCRAFT' }, why: shortlist.some(affordable) ? 'no week of routes would pay for another aircraft' : 'cash would fall below the reserve' }); if (shortlist.some(affordable)) dry(); break; }
+      if (!(pick.score > P.minNetShare)) { refused.push({ action: { type: 'ORDER_AIRCRAFT', typeId: pick.t.id }, why: 'the best week of routes does not clear the aircraft\'s costs with room to spare' }); dry(); break; }
       if (!act({ type: 'ORDER_AIRCRAFT', typeId: pick.t.id, quantity: 1, ownershipType: 'lease' }, (b, a) => size(a) > size(b), 'order refused')) break;
       committed += upfrontFor(pick.t);
-      for (const r of pick.plan.routes) spoken.add(r.code);
+      for (const r of pick.plan.routes) spokenAt(pick.plan.base).add(r.code);
+      mem.dryWeeks = 0;
     }
   }
 
   for (const [code, until] of Object.entries(mem.skip)) if (until <= now) delete mem.skip[code];
   for (const [id, held] of Object.entries(mem.ranks ?? {})) if (!(now - held.at < P.rankWeeks)) delete mem.ranks[id];
-  return { state: st, memory: mem, actions, refused };
+  return { state: st, memory: mem, actions, refused, notes };
 }
