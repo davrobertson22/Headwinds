@@ -518,6 +518,21 @@ export default function AircraftCheckout({ typeId, mode, onClose, replaceIds = n
   const nwrFree        = Math.max(0, nwrCap - nwrOnOrder);
   const qtyCeiling     = nwrRestricted ? Math.max(1, Math.min(100, nwrFree)) : 100;
 
+  // Why the stepper stops where it does. A greyed "+" with no reason sent
+  // players to Discord asking whether aircraft orders are capped (2026-11-30).
+  const unitCashCost   = mode === 'buy'
+    ? (isPreorder ? unitDepositNow : unitBuyPrice) + unitExtras
+    : unitLeaseDeposit + unitExtras;
+  const cashBinds      = mode === 'buy' && maxAffordable < qtyCeiling;
+  const qtyMax         = Math.max(1, cashBinds ? maxAffordable : qtyCeiling);
+  const qtyLimit       = cashBinds
+    ? (maxAffordable === 0
+        ? <>Cash on hand ({formatMoney(cash)}) doesn't cover one at {formatMoney(unitCashCost)}{isPreorder ? ' deposit' : ''} each.</>
+        : <>Limited by cash: {formatMoney(cash)} covers {maxAffordable} at {formatMoney(unitCashCost)}{isPreorder ? ' deposit' : ''} each (incl. fittings).</>)
+    : nwrRestricted && qtyCeiling < 100
+      ? <>Limited by the lease order book (max(5, 25% of fleet) leases on order at once). Buying isn't capped.</>
+      : qtyCeiling >= 100 ? <>100 aircraft per order. Place another order for more.</> : null;
+
   function setQty(n) { setQuantity(Math.max(isLaunch ? launchTerms.minQty : 1, Math.min(qtyCeiling, n))); }
 
   // The order as configured, for the replacement checks: range comes from the
@@ -820,19 +835,19 @@ export default function AircraftCheckout({ typeId, mode, onClose, replaceIds = n
           {/* ── Quantity ─────────────────────────────────────────────────── */}
           <section style={{ marginBottom: 18 }}>
             <div style={sectionTitle}>Quantity</div>
+            {nwrRestricted && (
+              <div style={{ fontSize: 11, color: nwrFree === 0 ? 'var(--red)' : 'var(--text-muted)', marginBottom: 6 }}>
+                <Glyph e="🔒" size={11} /> {nwrFree} of {nwrCap} lease order-book slot{nwrCap === 1 ? '' : 's'} free
+                {nwrOnOrder > 0 && <> · {nwrOnOrder} already on order</>}
+              </div>
+            )}
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              {nwrRestricted && (
-                <div style={{ fontSize: 11, color: nwrFree === 0 ? 'var(--red)' : 'var(--text-muted)', marginBottom: 6 }}>
-                  <Glyph e="🔒" size={11} /> {nwrFree} of {nwrCap} lease order-book slot{nwrCap === 1 ? '' : 's'} free
-                  {nwrOnOrder > 0 && <> · {nwrOnOrder} already on order</>}
-                </div>
-              )}
               <div style={{ textAlign: 'center' }}>
                 <NumberStepper
                   live
                   value={quantity}
                   min={1}
-                  max={Math.max(1, mode === 'buy' ? Math.min(qtyCeiling, maxAffordable) : qtyCeiling)}
+                  max={qtyMax}
                   onChange={setQty}
                   ariaLabel="aircraft quantity"
                 />
@@ -844,6 +859,11 @@ export default function AircraftCheckout({ typeId, mode, onClose, replaceIds = n
                 ))}
               </div>
             </div>
+            {qtyLimit && quantity >= qtyMax && (
+              <div data-testid="qty-limit" style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>
+                {qtyLimit}
+              </div>
+            )}
           </section>
 
           {/* ── Custom name ──────────────────────────────────────────────── */}
