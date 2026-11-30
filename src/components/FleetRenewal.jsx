@@ -30,6 +30,7 @@ import {
 } from '../utils/renewalFilters.js';
 import { backdropDismiss } from '../utils/backdropDismiss.js';
 
+import { fmtKm, fmtT } from '../utils/units.js';
 const nowAbsOf = (state) => absoluteWeek(state.year, state.week);
 
 /** Oldest first — the frames that most need replacing take the first deliveries. */
@@ -678,9 +679,9 @@ export function BulkReplaceModal({ aircraftIds, onClose, onOrdered }) {
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                     <span style={{ color: all ? 'var(--green)' : 'var(--yellow)', fontWeight: 600 }}>Fits {fit.length} of {tails.length}</span>
-                    {' · '}{t.freighter ? `${t.payloadTonnes}t` : `${t.seats} seats`}
+                    {' · '}{t.freighter ? `${fmtT(t.payloadTonnes)}` : `${t.seats} seats`}
                     {seatDelta != null && seatDelta !== 0 && ` (${seatDelta > 0 ? '+' : ''}${seatDelta} each)`}
-                    {' · '}{t.range.toLocaleString()} km{firstIn != null && ` · first delivery ${firstIn}w`}
+                    {' · '}{fmtKm(t.range)}{firstIn != null && ` · first delivery ${firstIn}w`}
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
                     {formatMoney(price)} each · or {formatMoney(lease)}/wk leased

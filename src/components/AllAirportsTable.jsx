@@ -30,6 +30,7 @@ import TierBadge from './TierBadge.jsx';
 import InfoTip from './InfoTip.jsx';
 import MobileSortPicker from './MobileSortPicker.jsx';
 
+import { fmtFt } from '../utils/units.js';
 export const ALL_AIRPORTS_PAGE_SIZE = 50;
 
 // Airports the engine doesn't rate individually count as this (models/demand.js).
@@ -332,7 +333,7 @@ export default function AllAirportsTable({ onDetails, onAddGate, addDenialFor = 
                     {Math.round(r.gateway * 100)}%
                   </td>
                   <td className="m-stat" data-label="Metro" style={{ ...TD, textAlign: 'right', color: 'var(--text-muted)' }}>{r.metro.toFixed(1)}M</td>
-                  <td className="m-stat" data-label="Runway" style={{ ...TD, textAlign: 'right' }}>{r.runway ? `${r.runway.toLocaleString()} ft` : '—'}</td>
+                  <td className="m-stat" data-label="Runway" style={{ ...TD, textAlign: 'right' }}>{r.runway ? `${fmtFt(r.runway)}` : '—'}</td>
                   <td className="m-stat" data-label="Airlines" style={{ ...TD, textAlign: 'right' }}
                     title={r.airlines.length ? r.airlines.map(a => a.name).join(', ') : 'No airline flies here yet'}>
                     {r.airlines.length}

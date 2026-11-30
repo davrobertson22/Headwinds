@@ -17,6 +17,7 @@ import { resolvePreset, presetName, shortTypeName, distPart } from '../utils/fin
 import { useSlotPosition, SlotCell, OriginSlotsLine } from './FinderSlots.jsx';
 import { useRememberedState, finderMemoryKey } from '../utils/finderMemory.js';
 
+import { distToKm, distUnit, fmtFt, fmtKm, fmtT } from '../utils/units.js';
 const PAGE_SIZE = 25;
 const ACCENT    = '#e8833a';
 
@@ -174,8 +175,8 @@ export default function CargoRouteFinder({ onPick, standalone = false }) {
   // Apply filters + sort. `barred` counts what the chosen freighter cannot fly,
   // by reason, so the list can say what it left out instead of going quiet.
   const { results: filtered, barred } = useMemo(() => {
-    const lo = parseInt(minDist, 10) || 0;
-    const hi = parseInt(maxDist, 10) || Infinity;
+    const lo = distToKm(parseInt(minDist, 10) || 0);
+    const hi = parseInt(maxDist, 10) ? distToKm(parseInt(maxDist, 10)) : Infinity;
     const ops = [...(state.routes ?? []), ...(state.cargoRoutes ?? [])];
     const aircraft = searchType ? (bestTailByType.get(searchType.id) ?? null) : null;
     const barred = { range: 0, runway: 0, restriction: 0 };
@@ -296,7 +297,7 @@ export default function CargoRouteFinder({ onPick, standalone = false }) {
 
             {/* Distance band */}
             <div>
-              <div className="form-label" style={{ marginBottom: 6 }}>Distance (km)</div>
+              <div className="form-label" style={{ marginBottom: 6 }}>Distance ({distUnit()})</div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <input
                   type="number" min={0} placeholder="min" value={minDist}
@@ -329,7 +330,7 @@ export default function CargoRouteFinder({ onPick, standalone = false }) {
                   <optgroup label="In your fleet">
                     {fleetTypes.map(f => (
                       <option key={f.type.id} value={f.type.id}>
-                        {f.type.name} — {f.count} owned{f.idle > 0 ? ` · ${f.idle} idle` : ''} · {f.reach.toLocaleString()} km{f.type.runwayFt ? ` · ${f.type.runwayFt.toLocaleString()} ft` : ''}
+                        {f.type.name} — {f.count} owned{f.idle > 0 ? ` · ${f.idle} idle` : ''} · {fmtKm(f.reach)}{f.type.runwayFt ? ` · ${fmtFt(f.type.runwayFt)}` : ''}
                       </option>
                     ))}
                   </optgroup>
@@ -337,13 +338,13 @@ export default function CargoRouteFinder({ onPick, standalone = false }) {
                 <optgroup label="Not in your fleet">
                   {AIRCRAFT_TYPES.filter(t => t.freighter && aircraftOrderable(t, calendarYear(state)) && !cometWithdrawn(state, t.id)
                     && !fleetTypes.some(f => f.type.id === t.id)).map(t => (
-                    <option key={t.id} value={t.id}>{t.name} — {Math.round(t.range).toLocaleString()} km{t.runwayFt ? ` · ${t.runwayFt.toLocaleString()} ft` : ''}</option>
+                    <option key={t.id} value={t.id}>{t.name} — {fmtKm(Math.round(t.range))}{t.runwayFt ? ` · ${fmtFt(t.runwayFt)}` : ''}</option>
                   ))}
                 </optgroup>
                 {preorderTypes.length > 0 && (
                   <optgroup label="Pre-order — not flying yet">
                     {preorderTypes.map(({ type: t, pre }) => (
-                      <option key={t.id} value={t.id}>{t.name} — {Math.round(t.range).toLocaleString()} km · pre-order, from {pre.label}</option>
+                      <option key={t.id} value={t.id}>{t.name} — {fmtKm(Math.round(t.range))} · pre-order, from {pre.label}</option>
                     ))}
                   </optgroup>
                 )}
@@ -380,8 +381,8 @@ export default function CargoRouteFinder({ onPick, standalone = false }) {
             </div>
           ) : originShort ? (
             <div style={{ fontSize: 13, color: 'var(--text-muted)', padding: '12px 0' }}>
-              The {searchType.name} needs {searchType.runwayFt.toLocaleString()} ft of runway; {originAirport.code}'s longest
-              is {originAirport.runwayFt.toLocaleString()} ft, so it cannot fly any lane from here. Pick another freighter or origin.
+              The {searchType.name} needs {fmtFt(searchType.runwayFt)} of runway; {originAirport.code}'s longest
+              is {fmtFt(originAirport.runwayFt)}, so it cannot fly any lane from here. Pick another freighter or origin.
             </div>
           ) : results.length === 0 ? (
             <div style={{ fontSize: 13, color: 'var(--text-muted)', padding: '12px 0' }}>
@@ -441,8 +442,8 @@ export default function CargoRouteFinder({ onPick, standalone = false }) {
                               </span>
                             )}
                           </td>
-                          <td className="fc-stat fc-dist" data-label="Distance" style={{ padding: '7px 12px', textAlign: 'right', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{dist.toLocaleString()} km</td>
-                          <td className="fc-stat fc-demand" data-label="Cargo demand" style={{ padding: '7px 12px', textAlign: 'right', fontWeight: 700, color: ACCENT, whiteSpace: 'nowrap' }}>{demand.toLocaleString()} t<span style={{ fontWeight: 400, fontSize: 10, color: 'var(--text-dim)' }}> /wk</span></td>
+                          <td className="fc-stat fc-dist" data-label="Distance" style={{ padding: '7px 12px', textAlign: 'right', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{fmtKm(dist)}</td>
+                          <td className="fc-stat fc-demand" data-label="Cargo demand" style={{ padding: '7px 12px', textAlign: 'right', fontWeight: 700, color: ACCENT, whiteSpace: 'nowrap' }}>{fmtT(demand)}<span style={{ fontWeight: 400, fontSize: 10, color: 'var(--text-dim)' }}> /wk</span></td>
                           <td className="fc-stat fc-served" data-label="Served" style={{ padding: '7px 12px', textAlign: 'right' }}>
                             <ServedCell served={r.served ?? servedOf(r)} cargo />
                           </td>

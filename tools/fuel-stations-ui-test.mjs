@@ -91,7 +91,7 @@ test('Airport Detail: basis beside runway and gates, with the driver and your up
   const html = render(V2, React.createElement(AirportDetail, { code: 'HNL', onBack() {} }));
   assert.ok(html.includes(chip('HNL')), 'chip');
   assert.ok(html.includes('stated for HNL') || html.includes('island'), 'driver text');
-  assert.ok(html.includes('ft runway'), 'the runway pill is still there');
+  assert.ok(html.includes(' m runway'), 'the runway pill is still there');
   const classic = render(CLASSIC, React.createElement(AirportDetail, { code: 'HNL', onBack() {} }));
   assert.ok(!classic.includes('fuel-basis-'));
 });

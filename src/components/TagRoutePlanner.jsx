@@ -25,6 +25,7 @@ import ReserveNotice, { reserveOptionTag } from './ReserveNotice.jsx';
 import { rivalIndexFor } from '../models/network.js';
 import { tailRoutesIn, tailCommitted } from '../utils/tailRoutes.js';
 
+import { fmtKm } from '../utils/units.js';
 // ─── Region-grouped airport <select> (only airports with a gate) ───────────────
 
 const EMPTY_HUBS = {};
@@ -310,7 +311,7 @@ export default function TagRoutePlanner({ mode, setMode, embedded = false, initi
           <div className="card" style={{ marginBottom: 12 }}>
             <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', alignItems: 'flex-end' }}>
               <div style={{ flex: '1 1 240px' }}>
-                <div className="form-label" style={{ marginBottom: 6 }}>Aircraft (must reach the longest leg · {Math.round(maxLeg).toLocaleString()} km)</div>
+                <div className="form-label" style={{ marginBottom: 6 }}>Aircraft (must reach the longest leg · {fmtKm(Math.round(maxLeg))})</div>
                 <select className="form-select" value={aircraftId} onChange={e => setAircraftId(e.target.value)}>
                   {reachable.length === 0 && <option value="">— no eligible aircraft (range, hours or network) —</option>}
                   {reachable.map(a => {
@@ -339,14 +340,14 @@ export default function TagRoutePlanner({ mode, setMode, embedded = false, initi
                 </div>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                Total trip <strong>{totalDist.toLocaleString()} km</strong> · {legs.length} legs
+                Total trip <strong>{fmtKm(totalDist)}</strong> · {legs.length} legs
               </div>
             </div>
 
             {/* Blockers */}
             <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12 }}>
               {!inRange && type && (
-                <span style={{ color: 'var(--red)' }}><Glyph e="⚠" /> {type.name} range {effRange.toLocaleString()} km &lt; longest leg {Math.round(maxLeg).toLocaleString()} km.</span>
+                <span style={{ color: 'var(--red)' }}><Glyph e="⚠" /> {type.name} range {fmtKm(effRange)} &lt; longest leg {fmtKm(Math.round(maxLeg))}.</span>
               )}
               {!blockOk && <span style={{ color: 'var(--red)' }}><Glyph e="⚠" /> Exceeds the {bhCap}h/wk block-hour cap for this aircraft.</span>}
               {gateProblem && <span style={{ color: 'var(--red)', display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}><Glyph e="⚠" /> No gate at {gateProblem}<AddGateButton code={gateProblem} /></span>}
@@ -431,7 +432,7 @@ export default function TagRoutePlanner({ mode, setMode, embedded = false, initi
                       const c = l.loadFactor >= 0.75 ? 'var(--green)' : l.loadFactor >= 0.45 ? 'var(--yellow)' : 'var(--red)';
                       return (
                         <div key={i} style={{ flex: '1 1 120px', background: 'var(--surface2)', borderRadius: 'var(--radius)', padding: '10px 12px', borderTop: `3px solid ${c}` }}>
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>Leg {l.from} → {l.to} · {l.distance.toLocaleString()} km</div>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>Leg {l.from} → {l.to} · {fmtKm(l.distance)}</div>
                           <div style={{ fontWeight: 700, fontSize: 16, color: c }}>{formatPercent(l.loadFactor)}</div>
                           <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{(l.ecoUsed + l.bizUsed).toLocaleString()} / {l.seats.toLocaleString()} seats one-way</div>
                         </div>

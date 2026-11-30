@@ -1,3 +1,4 @@
+import { distUnit } from './units.js';
 /**
  * Route Finder presets — named searches a player saves and brings back in one click.
  *
@@ -152,7 +153,7 @@ export function shortTypeName(name) {
 export function distPart(minDist, maxDist) {
   const lo = parseInt(minDist, 10) || 0, hi = parseInt(maxDist, 10) || 0;
   if (!lo && !hi) return null;
-  return hi ? `${lo.toLocaleString('en-US')}–${hi.toLocaleString('en-US')} km` : `${lo.toLocaleString('en-US')}+ km`;
+  return hi ? `${lo.toLocaleString('en-US')}–${hi.toLocaleString('en-US')} ${distUnit()}` : `${lo.toLocaleString('en-US')}+ ${distUnit()}`;
 }
 
 /** Join name parts with " · ", dropping trailing parts until it fits MAX_NAME. */

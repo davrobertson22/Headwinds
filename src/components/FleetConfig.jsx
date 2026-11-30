@@ -28,6 +28,7 @@ import { isOutOfService } from '../data/maintenance.js';
 import { CABIN_KEYS, productWeeklyCost, cabinProductPoints, defaultProducts, compactProducts, productOf } from '../data/seatProducts.js';
 import { SEAT_QUALITY_POINTS, SERVICE_QUALITY_POINTS } from '../models/demand.js';
 
+import { fmtKm } from '../utils/units.js';
 const SERVICE_OPTIONS = [
   { value: 'basic',    label: 'Basic',    desc: 'Buy-on-board, no frills. Saves money.' },
   { value: 'standard', label: 'Standard', desc: 'The usual meal and a drink.' },
@@ -396,7 +397,7 @@ export default function FleetConfig({ aircraftId, aircraftIds = null, orderIds =
             <div style={{ display: 'flex', gap: 16, marginTop: 12, padding: '10px 12px', background: 'var(--surface2)', borderRadius: 8, fontSize: 12 }}>
               <span style={{ color: 'var(--text-muted)' }}>
                 Range <strong style={{ color: rangeGainPct < 0 ? 'var(--red)' : 'var(--accent)' }}>{rangeGainPct > 0 ? '+' : ''}{rangeGainPct}%</strong>
-                <span style={{ color: 'var(--text-dim)', marginLeft: 4 }}>({baseRangeKm.toLocaleString()} → {cfgRangeKm.toLocaleString()} km)</span>
+                <span style={{ color: 'var(--text-dim)', marginLeft: 4 }}>({baseRangeKm.toLocaleString()} → {fmtKm(cfgRangeKm)})</span>
               </span>
               <span style={{ color: 'var(--text-muted)' }}>
                 Cabin comfort <strong style={{ color: 'var(--green)' }}>+{spaceQualityBonus}</strong> quality

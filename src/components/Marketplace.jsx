@@ -38,6 +38,7 @@ import { Glyph } from './Icons.jsx';
 import { aircraftAllowedByRules, aircraftRuleLabel } from '../data/eventRules.js';
 import FoldOnPhone from './FoldOnPhone.jsx';
 
+import { fmtFt, fmtKm, fmtKmh, fmtT } from '../utils/units.js';
 // ── Delivered-age economics ───────────────────────────────────────────────────
 //
 // An out-of-production type is not a new build: it arrives already `deliveredAgeWeeks`
@@ -394,7 +395,7 @@ export function OrderCard({ order, currentAbsWeek, onCancel, onRename, onEditCab
               background: 'rgba(232,131,58,0.12)', color: '#e8833a',
               border: '1px solid rgba(232,131,58,0.3)',
             }}>
-              <Glyph e="📦" /> {type.payloadTonnes}t payload
+              <Glyph e="📦" /> {fmtT(type.payloadTonnes)} payload
             </span>
           )}
         </div>
@@ -695,10 +696,10 @@ function MarketTable({ rows, sort, setSort, onCheckout, calYearRef = null }) {
                     </div>
                   </div>
                 </td>
-                <td style={{ textAlign: 'right' }}>{t.freighter ? `${t.payloadTonnes}t` : t.seats}</td>
+                <td style={{ textAlign: 'right' }}>{t.freighter ? `${fmtT(t.payloadTonnes)}` : t.seats}</td>
                 <td style={{ textAlign: 'right' }}><RangeValue type={t} /></td>
-                <td style={{ textAlign: 'right' }}>{r.speed.toLocaleString()} km/h</td>
-                <td style={{ textAlign: 'right' }}>{t.runwayFt ? `${t.runwayFt.toLocaleString()} ft` : '–'}</td>
+                <td style={{ textAlign: 'right' }}>{fmtKmh(r.speed)}</td>
+                <td style={{ textAlign: 'right' }}>{t.runwayFt ? `${fmtFt(t.runwayFt)}` : '–'}</td>
                 <td style={{ textAlign: 'right' }}>{r.fuel.toFixed(2)}</td>
                 <td style={{ textAlign: 'right', color: r.effColor, fontWeight: 600 }}>{t.freighter ? '–' : r.eff}</td>
                 <td style={{ textAlign: 'right' }}>
@@ -780,11 +781,11 @@ function RangeValue({ type }) {
   const light   = typical > 0 && typical < seats;
   const full    = typical > 0 && typical >= seats;
   const title = light
-    ? `${type.range.toLocaleString()} km with ${typical} seats, the cabin the maker quotes. Packed to all ${seats} seats: ${fullCabinRangeKm(type).toLocaleString()} km.`
-    : `${type.range.toLocaleString()} km with all ${seats} seats filled: the maker quotes this type at full payload. A lighter cabin flies further.`;
+    ? `${fmtKm(type.range)} with ${typical} seats, the cabin the maker quotes. Packed to all ${seats} seats: ${fmtKm(fullCabinRangeKm(type))}.`
+    : `${fmtKm(type.range)} with all ${seats} seats filled: the maker quotes this type at full payload. A lighter cabin flies further.`;
   return (
     <>
-      {type.range.toLocaleString()} km
+      {fmtKm(type.range)}
       {(light || full) && (
         <span style={{ display: 'block', fontSize: 11, fontWeight: 400, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}
               title={title}>
@@ -1453,7 +1454,7 @@ export default function Marketplace() {
                 <div className="aircraft-stat-row">
                   <div className="aircraft-stat-pill">
                     <span className="aircraft-stat-pill-label">{type.freighter ? 'Payload' : 'Seats'}</span>
-                    <span className="aircraft-stat-pill-value">{type.freighter ? `${type.payloadTonnes}t` : type.seats}</span>
+                    <span className="aircraft-stat-pill-value">{type.freighter ? `${fmtT(type.payloadTonnes)}` : type.seats}</span>
                   </div>
                   <div className="aircraft-stat-pill">
                     <span className="aircraft-stat-pill-label">Range</span>
@@ -1461,11 +1462,11 @@ export default function Marketplace() {
                   </div>
                   <div className="aircraft-stat-pill" title="Cruise speed. Block time is flight time plus turnaround, so this is what caps how many rotations a week the frame can fly.">
                     <span className="aircraft-stat-pill-label">Cruise</span>
-                    <span className="aircraft-stat-pill-value">{cruiseSpeedKmh(type).toLocaleString()} km/h</span>
+                    <span className="aircraft-stat-pill-value">{fmtKmh(cruiseSpeedKmh(type))}</span>
                   </div>
                   <div className="aircraft-stat-pill">
                     <span className="aircraft-stat-pill-label">Runway</span>
-                    <span className="aircraft-stat-pill-value">{type.runwayFt ? `${type.runwayFt.toLocaleString()} ft` : '–'}</span>
+                    <span className="aircraft-stat-pill-value">{type.runwayFt ? `${fmtFt(type.runwayFt)}` : '–'}</span>
                   </div>
                   {!type.freighter && (
                     <div className="aircraft-stat-pill">

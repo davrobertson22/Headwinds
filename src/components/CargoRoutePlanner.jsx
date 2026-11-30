@@ -20,6 +20,7 @@ import FinderReturnBar from './FinderReturnBar.jsx';
 import { inheritedWeeksOpen } from '../../packages/engine/src/models/pairMaturity.js';
 import { frequencySliderWidth } from '../utils/frequencySlider.js';
 
+import { fmtFt, fmtKm, fmtT } from '../utils/units.js';
 // ─── Passenger / Freight mode toggle (shared with RoutePlanner) ─────────────────
 
 export function ModeToggle({ mode, setMode }) {
@@ -472,12 +473,12 @@ export default function CargoRoutePlanner({ mode, setMode, embedded = false, ini
                   )}
                 </div>
                 <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
-                  {originAirport.city} → {destAirport.city} · {routeData.dist.toLocaleString()} km
+                  {originAirport.city} → {destAirport.city} · {fmtKm(routeData.dist)}
                 </div>
               </div>
             </div>
             <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
-              <Stat label="Cargo Demand" value={`${routeData.demand.toLocaleString()} t`} sub="tonnes / wk one-way" color={ACCENT} />
+              <Stat label="Cargo Demand" value={`${fmtT(routeData.demand)}`} sub="tonnes / wk one-way" color={ACCENT} />
               <Stat label="Ref Yield"    value={`$${routeData.refYield.toFixed(3)}`} sub="per tonne-km" />
               <Stat label="≈ Rate"       value={`$${(routeData.refYield * routeData.dist / 1000).toFixed(2)}`} sub="per kg (ref)" />
             </div>
@@ -493,9 +494,9 @@ export default function CargoRoutePlanner({ mode, setMode, embedded = false, ini
                   // freighter needs, so "how short is too short" is answered.
                   const minNeed = Math.min(...runwayBarred.map(b => b.needFt));
                   const at = runwayBarred[0];
-                  return <>Every freighter that reaches {origin} → {dest} needs more runway than {at.code}'s {at.haveFt.toLocaleString()} ft — the shortest requirement among them is {minNeed.toLocaleString()} ft.</>;
+                  return <>Every freighter that reaches {origin} → {dest} needs more runway than {at.code}'s {fmtFt(at.haveFt)} — the shortest requirement among them is {fmtFt(minNeed)}.</>;
                 })() : (
-                  <>No freighter can reach {origin} → {dest} ({routeData.dist.toLocaleString()} km). Lease a longer-range freighter from the Market first.</>
+                  <>No freighter can reach {origin} → {dest} ({fmtKm(routeData.dist)}). Lease a longer-range freighter from the Market first.</>
                 )}
               </div>
             ) : (
@@ -518,7 +519,7 @@ export default function CargoRoutePlanner({ mode, setMode, embedded = false, ini
                               const owned = ownedTypeIds.has(t.id);
                               return (
                                 <option key={t.id} value={t.id}>
-                                  {t.name} ({t.payloadTonnes}t){idle > 0 ? ` · ${idle} idle` : ''}{ready > idle ? ` · ${ready - idle} with spare hours` : ''}{onRes > 0 ? ` · ${onRes} on reserve` : ''}{owned && ready === 0 && onRes === 0 ? ' · none free' : ''}{owned ? '' : preorderById.has(t.id) ? ` · pre-order, from ${preorderById.get(t.id).label}` : ' · lease required'}
+                                  {t.name} ({fmtT(t.payloadTonnes)}){idle > 0 ? ` · ${idle} idle` : ''}{ready > idle ? ` · ${ready - idle} with spare hours` : ''}{onRes > 0 ? ` · ${onRes} on reserve` : ''}{owned && ready === 0 && onRes === 0 ? ' · none free' : ''}{owned ? '' : preorderById.has(t.id) ? ` · pre-order, from ${preorderById.get(t.id).label}` : ' · lease required'}
                                 </option>
                               );
                             })}
@@ -544,7 +545,7 @@ export default function CargoRoutePlanner({ mode, setMode, embedded = false, ini
                     </div>
                     {routeData && selectedTypeId && (
                       <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 5, maxWidth: 190, lineHeight: 1.4 }}>
-                        Max <strong style={{ color: ACCENT }}>{freqCap}/wk</strong> for one {simulation?.type?.name ?? 'freighter'} on {routeData.dist.toLocaleString()} km — weekly block-hour limit. Add another freighter for more.
+                        Max <strong style={{ color: ACCENT }}>{freqCap}/wk</strong> for one {simulation?.type?.name ?? 'freighter'} on {fmtKm(routeData.dist)} — weekly block-hour limit. Add another freighter for more.
                       </div>
                     )}
                   </div>
@@ -582,8 +583,8 @@ export default function CargoRoutePlanner({ mode, setMode, embedded = false, ini
                 {simulation && (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 1, background: 'var(--border)', borderRadius: 'var(--radius)', overflow: 'hidden', marginBottom: 16 }}>
                     {[
-                      { label: 'Weekly Capacity', value: `${(simulation.type.payloadTonnes * frequency).toLocaleString()} t`, sub: 'one-way payload' },
-                      { label: 'Tonnes Carried',  value: `${simulation.result.tonnes.toLocaleString()} t`, sub: 'one-way / wk' },
+                      { label: 'Weekly Capacity', value: fmtT(simulation.type.payloadTonnes * frequency), sub: 'one-way payload' },
+                      { label: 'Tonnes Carried',  value: `${fmtT(simulation.result.tonnes)}`, sub: 'one-way / wk' },
                       { label: 'Load Factor',
                         value: simulation.resultLaunch && simulation.resultLaunch.loadFactor < simulation.result.loadFactor
                           ? `${formatPercent(simulation.resultLaunch.loadFactor)} → ${formatPercent(simulation.result.loadFactor)}`
@@ -607,7 +608,7 @@ export default function CargoRoutePlanner({ mode, setMode, embedded = false, ini
                 {/* Connecting freight */}
                 {simulation?.result?.connectingTonnes > 0 && (
                   <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: -6, marginBottom: 14, lineHeight: 1.5 }} title={connectingFreightTitle(simulation.result)}>
-                    <Glyph e="🔗" size={12} /> Includes <strong style={{ color: 'var(--green)' }}>{simulation.result.connectingTonnes.toLocaleString()} t</strong> of connecting freight ({formatMoney(simulation.result.connectingRevenue)}/wk) — freight between your other airports that changes freighters where this route meets your network.
+                    <Glyph e="🔗" size={12} /> Includes <strong style={{ color: 'var(--green)' }}>{fmtT(simulation.result.connectingTonnes)}</strong> of connecting freight ({formatMoney(simulation.result.connectingRevenue)}/wk) — freight between your other airports that changes freighters where this route meets your network.
                     {simulation.networkGain > 0 && <> It also adds <strong style={{ color: 'var(--green)' }}>+{formatMoney(simulation.networkGain)}/wk</strong> to the freighter routes it connects with.</>}
                   </div>
                 )}
@@ -615,7 +616,7 @@ export default function CargoRoutePlanner({ mode, setMode, embedded = false, ini
                 {/* Shared-lane pool notice */}
                 {simulation?.shared && (
                   <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: -6, marginBottom: 14, lineHeight: 1.5 }}>
-                    <Glyph e="⚖" size={12} /> {laneRoutes.length} of your freighter{laneRoutes.length !== 1 ? 's' : ''} already fl{laneRoutes.length !== 1 ? 'y' : 'ies'} {origin}–{dest} ({laneCapacity.toLocaleString()} t/wk capacity). All freighters on a lane share <strong>one</strong> demand pool — the figures above are this aircraft's share, not the full market.
+                    <Glyph e="⚖" size={12} /> {laneRoutes.length} of your freighter{laneRoutes.length !== 1 ? 's' : ''} already fl{laneRoutes.length !== 1 ? 'y' : 'ies'} {origin}–{dest} ({fmtT(laneCapacity)}/wk capacity). All freighters on a lane share <strong>one</strong> demand pool — the figures above are this aircraft's share, not the full market.
                   </div>
                 )}
 
@@ -668,14 +669,14 @@ export default function CargoRoutePlanner({ mode, setMode, embedded = false, ini
                                     ? <>The {name} does not fly yet. Order one in the Market and the first deliveries come in {preorderById.get(simulation.type.id).label}; this forecast is what it would earn here today.</>
                                     : <>No {name} in your fleet — lease one from the Market first.</>;
                                 case 'out-of-range':
-                                  return <>Your {name}{owned > 1 ? 's reach' : ' reaches'} {Math.round(reachKmFor(simulation.type)).toLocaleString()} km as configured — {origin}–{dest} is {laneKm} km. Lease a longer-legged freighter.</>;
+                                  return <>Your {name}{owned > 1 ? 's reach' : ' reaches'} {fmtKm(Math.round(reachKmFor(simulation.type)))} as configured — {origin}–{dest} is {fmtKm(laneKm)}. Lease a longer-legged freighter.</>;
                                 case 'no-hours':
                                   return short.outOfRange > 0
-                                    ? <>Only {short.inRange} of your {owned} {name}s ({tailNames(short.reachable)}) reach{short.inRange === 1 ? 'es' : ''} {origin}–{dest} ({laneKm} km), and {short.inRange === 1 ? 'it is' : 'they are'} at full utilisation ({bhCap}h/wk). The other {short.outOfRange} get{short.outOfRange === 1 ? 's' : ''} {short.bestShortReachKm.toLocaleString()} km at most. Lease another {name}.</>
+                                    ? <>Only {short.inRange} of your {owned} {name}s ({tailNames(short.reachable)}) reach{short.inRange === 1 ? 'es' : ''} {origin}–{dest} ({fmtKm(laneKm)}), and {short.inRange === 1 ? 'it is' : 'they are'} at full utilisation ({bhCap}h/wk). The other {short.outOfRange} get{short.outOfRange === 1 ? 's' : ''} {fmtKm(short.bestShortReachKm)} at most. Lease another {name}.</>
                                     : <>Your {name}{owned > 1 ? 's are' : ' is'} at full utilisation ({bhCap}h/wk) — no spare hours for another lane. Lease another {name} to open this route.</>;
                                 case 'other-networks':
                                   return short.outOfRange > 0
-                                    ? <>Only {short.inRange} of your {owned} {name}s ({tailNames(short.reachable)}) reach{short.inRange === 1 ? 'es' : ''} {origin}–{dest} ({laneKm} km), and {short.inRange === 1 ? 'it is' : 'they are'} flying other networks — a freighter can only add a lane that touches an airport it already serves. Your other {short.outOfRange}{short.idleOutOfRange > 0 ? ` (${short.idleOutOfRange} idle)` : ''} get{short.outOfRange === 1 ? 's' : ''} {short.bestShortReachKm.toLocaleString()} km at most. Route {tailNames(short.reachable)} through {origin} or {dest} first, or lease another.</>
+                                    ? <>Only {short.inRange} of your {owned} {name}s ({tailNames(short.reachable)}) reach{short.inRange === 1 ? 'es' : ''} {origin}–{dest} ({fmtKm(laneKm)}), and {short.inRange === 1 ? 'it is' : 'they are'} flying other networks — a freighter can only add a lane that touches an airport it already serves. Your other {short.outOfRange}{short.idleOutOfRange > 0 ? ` (${short.idleOutOfRange} idle)` : ''} get{short.outOfRange === 1 ? 's' : ''} {fmtKm(short.bestShortReachKm)} at most. Route {tailNames(short.reachable)} through {origin} or {dest} first, or lease another.</>
                                     : <>Your {name}{owned > 1 ? 's are' : ' is'} flying other networks and can't reach {origin}–{dest} directly — a freighter can only add a lane that touches an airport it already serves. Lease another, or first route one through {origin} or {dest}.</>;
                                 default:
                                   return null;

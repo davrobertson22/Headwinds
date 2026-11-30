@@ -46,6 +46,7 @@ import {
 } from '../models/aircraftRecommender.js';
 
 
+import { fmtFt, fmtKm } from '../utils/units.js';
 // How many ranked aircraft the panel shows before you ask for the rest. Five is
 // the shortlist a player actually chooses from; the full list runs to 150+ types
 // on a short sector and reads as a catalogue dump.
@@ -1277,7 +1278,7 @@ export default function RoutePlanner() {
                   )}
                 </div>
                 <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
-                  {originAirport.city} → {destAirport.city} · {routeData.dist.toLocaleString()} km
+                  {originAirport.city} → {destAirport.city} · {fmtKm(routeData.dist)}
                 </div>
               </div>
             </div>
@@ -1395,10 +1396,10 @@ export default function RoutePlanner() {
                 {runwayBarred.length > 0 ? (() => {
                   const minNeed = Math.min(...runwayBarred.map(b => b.needFt));
                   const at = runwayBarred[0];
-                  return <>Every aircraft that reaches {origin} → {dest} needs more runway than {at.code}'s {at.haveFt.toLocaleString()} ft —
-                    the shortest requirement among them is {minNeed.toLocaleString()} ft.</>;
+                  return <>Every aircraft that reaches {origin} → {dest} needs more runway than {at.code}'s {fmtFt(at.haveFt)} —
+                    the shortest requirement among them is {fmtFt(minNeed)}.</>;
                 })() : (
-                  <>Nothing that can reach {origin} → {dest} ({routeData.dist.toLocaleString()} km) is
+                  <>Nothing that can reach {origin} → {dest} ({fmtKm(routeData.dist)}) is
                   available — not in your fleet, and not in the catalogue. Range modifications on
                   your own airframes are already counted here.</>
                 )}
@@ -1437,7 +1438,7 @@ export default function RoutePlanner() {
                               const modded  = t.range < routeData.dist;
                               return (
                                 <option key={t.id} value={t.id}>
-                                  {t.name} ({t.seats} seats){modded ? ` · ${Math.round(reachKmFor(t)).toLocaleString()} km with your mods` : ''}{ready > 0 ? ` · ${ready} ready` : ''}{onRes > 0 ? ` · ${onRes} on reserve` : ''}{owned && ready === 0 && onRes === 0 ? ' · none free' : ''}{owned ? '' : preorderById.has(t.id) ? ` · pre-order, from ${preorderById.get(t.id).label}` : ' · lease required'}
+                                  {t.name} ({t.seats} seats){modded ? ` · ${fmtKm(Math.round(reachKmFor(t)))} with your mods` : ''}{ready > 0 ? ` · ${ready} ready` : ''}{onRes > 0 ? ` · ${onRes} on reserve` : ''}{owned && ready === 0 && onRes === 0 ? ' · none free' : ''}{owned ? '' : preorderById.has(t.id) ? ` · pre-order, from ${preorderById.get(t.id).label}` : ' · lease required'}
                                 </option>
                               );
                             })}
@@ -2026,10 +2027,10 @@ export default function RoutePlanner() {
                                     ? <>The {name} does not fly yet. Order one in the Market and the first deliveries come in {preorderById.get(simulation.type.id).label}; this forecast is what it would earn here today.</>
                                     : <>No {name} in your fleet — lease one from the Market first.</>;
                                 case 'out-of-range':
-                                  return <>Your {name}{owned > 1 ? 's reach' : ' reaches'} {Math.round(reachKmFor(simulation.type)).toLocaleString()} km as configured — {origin}–{dest} is {laneKm} km. Fit range-extending wingtips, lighten the cabin, or lease a longer-legged aircraft.</>;
+                                  return <>Your {name}{owned > 1 ? 's reach' : ' reaches'} {fmtKm(Math.round(reachKmFor(simulation.type)))} as configured — {origin}–{dest} is {fmtKm(laneKm)}. Fit range-extending wingtips, lighten the cabin, or lease a longer-legged aircraft.</>;
                                 case 'no-hours':
                                   return short.outOfRange > 0
-                                    ? <>Only {short.inRange} of your {owned} {name}s ({tailNames(short.reachable)}) reach{short.inRange === 1 ? 'es' : ''} {origin}–{dest} ({laneKm} km) as configured, and {short.inRange === 1 ? 'it is' : 'they are'} at full utilisation ({bhCap}h/wk). The other {short.outOfRange} get{short.outOfRange === 1 ? 's' : ''} {short.bestShortReachKm.toLocaleString()} km at most — lighten a cabin or fit range-extending wingtips to bring one into reach, or lease another {name}.</>
+                                    ? <>Only {short.inRange} of your {owned} {name}s ({tailNames(short.reachable)}) reach{short.inRange === 1 ? 'es' : ''} {origin}–{dest} ({fmtKm(laneKm)}) as configured, and {short.inRange === 1 ? 'it is' : 'they are'} at full utilisation ({bhCap}h/wk). The other {short.outOfRange} get{short.outOfRange === 1 ? 's' : ''} {fmtKm(short.bestShortReachKm)} at most — lighten a cabin or fit range-extending wingtips to bring one into reach, or lease another {name}.</>
                                     : (() => {
                                         // A seasonal tail is only full in some months. Say which
                                         // months it is free, so the fix on screen is the operating
@@ -2047,7 +2048,7 @@ export default function RoutePlanner() {
                                       })();
                                 case 'other-networks':
                                   return short.outOfRange > 0
-                                    ? <>Only {short.inRange} of your {owned} {name}s ({tailNames(short.reachable)}) reach{short.inRange === 1 ? 'es' : ''} {origin}–{dest} ({laneKm} km) as configured, and {short.inRange === 1 ? 'it is' : 'they are'} flying other networks — an aircraft can only add a route that touches an airport it already serves. Your other {short.outOfRange}{short.idleOutOfRange > 0 ? ` (${short.idleOutOfRange} idle)` : ''} get{short.outOfRange === 1 ? 's' : ''} {short.bestShortReachKm.toLocaleString()} km at most — lighten a cabin or fit range-extending wingtips to bring one into reach, route {tailNames(short.reachable)} through {origin} or {dest} first, or lease another.</>
+                                    ? <>Only {short.inRange} of your {owned} {name}s ({tailNames(short.reachable)}) reach{short.inRange === 1 ? 'es' : ''} {origin}–{dest} ({fmtKm(laneKm)}) as configured, and {short.inRange === 1 ? 'it is' : 'they are'} flying other networks — an aircraft can only add a route that touches an airport it already serves. Your other {short.outOfRange}{short.idleOutOfRange > 0 ? ` (${short.idleOutOfRange} idle)` : ''} get{short.outOfRange === 1 ? 's' : ''} {fmtKm(short.bestShortReachKm)} at most — lighten a cabin or fit range-extending wingtips to bring one into reach, route {tailNames(short.reachable)} through {origin} or {dest} first, or lease another.</>
                                     : <>Your {name}{owned > 1 ? 's are' : ' is'} flying other networks and can't reach {origin}–{dest} directly — an aircraft can only add a route that touches an airport it already serves. Lease another, or first route one through {origin} or {dest}.</>;
                                 default:
                                   return null;

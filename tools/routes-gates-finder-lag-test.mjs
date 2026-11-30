@@ -155,7 +155,7 @@ test('the table has sortable Hours and Runway columns', () => {
   assert.match(html, />Hours</, 'no Hours column');
   assert.match(html, />Runway</, 'no Runway column');
   assert.match(html, /\d+h \d{2}m/, 'no block time in the Hours cells');
-  assert.match(html, /[\d,]+ ft/, 'no runway length in the Runway cells');
+  assert.match(html, /[\d,]+ m</, 'no runway length in the Runway cells');
 });
 
 test('Runway is the SHORTER of the two airports', () => {
@@ -164,8 +164,8 @@ test('Runway is the SHORTER of the two airports', () => {
   const st = { ...big, routes: [{ ...big.routes[0], destination: shortEnd.code, stops: ['JFK', shortEnd.code], origin: 'JFK' }] };
   const html = renderRemote(st, React.createElement(Routes));
   assert.ok(getAirport('JFK').runwayFt > shortEnd.runwayFt);
-  assert.ok(html.includes(`${shortEnd.runwayFt.toLocaleString()} ft`), `expected ${shortEnd.code}'s ${shortEnd.runwayFt} ft, the shorter end`);
-  assert.ok(!html.includes(`${getAirport('JFK').runwayFt.toLocaleString()} ft`), "showed JFK's longer runway");
+  assert.ok(html.includes(`${Math.round(shortEnd.runwayFt * 0.3048).toLocaleString()} m`), `expected ${shortEnd.code}'s ${shortEnd.runwayFt} ft, the shorter end`);
+  assert.ok(!html.includes(`${Math.round(getAirport('JFK').runwayFt * 0.3048).toLocaleString()} m`), "showed JFK's longer runway");
 });
 
 test('the table draws 25 rows and offers the rest', () => {

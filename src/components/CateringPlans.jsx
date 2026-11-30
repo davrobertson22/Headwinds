@@ -16,6 +16,7 @@ import {
 } from '../data/cateringPlans.js';
 import FoldOnPhone from './FoldOnPhone.jsx';
 
+import { fmtKm } from '../utils/units.js';
 /**
  * Service plans — the airline's own catering menus.
  *
@@ -113,7 +114,7 @@ function DistanceAndLayout({ distKm, setDistKm, layoutId, setLayoutId, slider = 
         <input type="range" min={300} max={14000} step={100} value={distKm} aria-label="Flight length"
           onChange={e => setDistKm(Number(e.target.value))} style={{ flex: '1 1 160px', maxWidth: 260 }} />
       )}
-      <span style={{ fontVariantNumeric: 'tabular-nums' }}>{distKm.toLocaleString()} km flight</span>
+      <span style={{ fontVariantNumeric: 'tabular-nums' }}>{fmtKm(distKm)} flight</span>
       <select className="form-select" value={layoutId} onChange={e => setLayoutId(e.target.value)} aria-label="Cabin layout"
         style={{ width: 'auto', fontSize: 12, padding: '4px 6px' }}>
         {LAYOUTS.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
@@ -353,9 +354,9 @@ function Figure({ label, value, color }) {
 
 const LENGTHS = [
   { id: 'all', name: 'Any length', test: () => true },
-  { id: 'short', name: 'Short · under 1,500 km', test: (d) => d < 1500 },
-  { id: 'medium', name: 'Medium · 1,500–4,000 km', test: (d) => d >= 1500 && d <= 4000 },
-  { id: 'long', name: 'Long · over 4,000 km', test: (d) => d > 4000 },
+  { id: 'short', get name() { return `Short · under ${fmtKm(1500)}`; }, test: (d) => d < 1500 },
+  { id: 'medium', get name() { return `Medium · ${fmtKm(1500)}–${fmtKm(4000)}`; }, test: (d) => d >= 1500 && d <= 4000 },
+  { id: 'long', get name() { return `Long · over ${fmtKm(4000)}`; }, test: (d) => d > 4000 },
 ];
 
 export function ApplyToRoutes({ plan, state, onApply, onCancel }) {
@@ -463,7 +464,7 @@ export function ApplyToRoutes({ plan, state, onApply, onCancel }) {
                         <span style={{ fontWeight: 600 }}>{p.origin}–{p.destination}</span>
                       </label>
                     </td>
-                    <td style={td}>{Math.round(p.dist).toLocaleString()} km</td>
+                    <td style={td}>{fmtKm(Math.round(p.dist))}</td>
                     <td style={{ ...td, textAlign: 'left' }}>{cateringRefName(p.current, state.cateringPlans)}</td>
                     <td style={{ ...td, color: same || !p.measured ? 'var(--text-dim)' : netColor(p.dNet) }}>
                       {same ? 'already on it' : !p.measured ? 'not flown yet' : `${p.dNet >= 0 ? '+' : '−'}${formatMoney(Math.abs(p.dNet)).replace('-', '')}`}

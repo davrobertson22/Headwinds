@@ -16,6 +16,7 @@ import RouteFrequencyControls from './FrequencyControls.jsx';
 import { cargoReferenceYield } from '../utils/market.js';
 import { planCargoYields, cargoYieldBatches, CARGO_BULK_PCT_MIN, CARGO_BULK_PCT_MAX } from '../../packages/engine/src/models/cargoYieldBulk.js';
 
+import { fmtKm, fmtT } from '../utils/units.js';
 const ACCENT = '#e8833a';
 const CARGO_PAGE_SIZE = 60;
 
@@ -115,7 +116,7 @@ export function ConnectingFreightChip({ sim, style }) {
       style={{ fontSize: 9, fontWeight: 700, padding: '1px 5px', borderRadius: 3, background: 'rgba(63,185,80,0.12)', color: 'var(--green)', border: '1px solid rgba(63,185,80,0.35)', textTransform: 'uppercase', letterSpacing: '.04em', whiteSpace: 'nowrap', ...style }}
       title={connectingFreightTitle(sim)}
     >
-      <Glyph e="🔗" /> +{sim.connectingTonnes.toLocaleString()} t connecting
+      <Glyph e="🔗" /> +{fmtT(sim.connectingTonnes)} connecting
     </span>
   );
 }
@@ -626,7 +627,7 @@ function CargoLaneRows({ group, zebra, expanded, onToggleExpand, expandedIds, to
             </span>
           )}
         </td>
-        <td style={{ ...RIGHT, color: 'var(--text-muted)' }}>{sim ? `${sim.distance.toLocaleString()} km` : '—'}</td>
+        <td style={{ ...RIGHT, color: 'var(--text-muted)' }}>{sim ? `${fmtKm(sim.distance)}` : '—'}</td>
         <td style={RIGHT}>{route.weeklyFrequency}×</td>
         <td style={{ ...RIGHT, fontWeight: 700, color: lfColorOf(sim?.loadFactor ?? 0) }}>{sim ? formatPercent(sim.loadFactor) : '—'}</td>
         <td style={{ ...RIGHT, fontWeight: 700, color: ACCENT }}>{sim ? sim.tonnes.toLocaleString() : '—'}</td>
@@ -694,7 +695,7 @@ function CargoTableRow({ row, zebra, expanded, onToggleExpand, controls, nested 
               <span style={{ fontWeight: 600 }}>
                 {aircraft ? `${aircraft.name}${aircraft.tailNumber ? ` · ${aircraft.tailNumber}` : ''}` : 'No freighter'}
               </span>
-              {type && <span style={{ color: 'var(--text-muted)', marginLeft: 8, fontSize: 11 }}>{type.payloadTonnes}t</span>}
+              {type && <span style={{ color: 'var(--text-muted)', marginLeft: 8, fontSize: 11 }}>{fmtT(type.payloadTonnes)}</span>}
               {laneOrigin && route.origin !== laneOrigin && (
                 <span style={{ color: 'var(--text-muted)', marginLeft: 8, fontSize: 11, fontFamily: 'monospace' }}>
                   {route.origin} → {route.destination}
@@ -728,7 +729,7 @@ function CargoTableRow({ row, zebra, expanded, onToggleExpand, controls, nested 
           {pooled && !nested && <SharedLaneBadge style={{ marginLeft: 6 }} />}
           {!nested && <ConnectingFreightChip sim={sim} style={{ marginLeft: 6 }} />}
         </td>
-        <td style={{ ...RIGHT, color: 'var(--text-muted)' }}>{nested ? '' : sim ? `${sim.distance.toLocaleString()} km` : '—'}</td>
+        <td style={{ ...RIGHT, color: 'var(--text-muted)' }}>{nested ? '' : sim ? `${fmtKm(sim.distance)}` : '—'}</td>
         <td style={RIGHT}>{route.weeklyFrequency}×</td>
         <td style={{ ...RIGHT, fontWeight: 700, color: lfColor }}>{sim ? formatPercent(lf) : '—'}</td>
         <td style={{ ...RIGHT, fontWeight: 700, color: ACCENT }}>{sim ? sim.tonnes.toLocaleString() : '—'}</td>
@@ -747,7 +748,7 @@ function CargoTableRow({ row, zebra, expanded, onToggleExpand, controls, nested 
             {!nested && (
               <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '4px 0 10px' }}>
                 {aircraft ? `${aircraft.name}${aircraft.tailNumber ? ` · ${aircraft.tailNumber}` : ''}` : <GlyphLabel size={12} text="⚠ no freighter assigned" />}
-                {type && ` · ${type.payloadTonnes}t payload`}
+                {type && ` · ${fmtT(type.payloadTonnes)} payload`}
               </div>
             )}
             <CargoRouteControls route={route} sim={sim} controls={controls} />
@@ -918,8 +919,8 @@ function CargoRouteCard({ route, aircraft, type, sim, pooled, controls, selectKe
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>
             {aircraft ? `${aircraft.name}${aircraft.tailNumber ? ` · ${aircraft.tailNumber}` : ''}` : <GlyphLabel size={12} text="⚠ no freighter assigned" />}
-            {type && ` · ${type.payloadTonnes}t payload`}
-            {sim && ` · ${sim.distance.toLocaleString()} km`}
+            {type && ` · ${fmtT(type.payloadTonnes)} payload`}
+            {sim && ` · ${fmtKm(sim.distance)}`}
           </div>
         </div>
 
@@ -964,7 +965,7 @@ function CargoLaneCard({ group, controls }) {
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>
             {route.weeklyFrequency} flights/wk
-            {sim && ` · ${sim.distance.toLocaleString()} km`}
+            {sim && ` · ${fmtKm(sim.distance)}`}
             {` · ${yieldLabel(group)}/t-km`}
           </div>
         </div>

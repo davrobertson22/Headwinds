@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, Fragment } from 'react';
 import { lazyPage, preloadPagesWhenIdle } from './utils/lazyPage.jsx';
 import { createPortal } from 'react-dom';
 import { useGame } from './store/GameContext.jsx';
@@ -41,6 +41,8 @@ import OnboardingTour, { TOUR_KEY } from './components/OnboardingTour.jsx';
 import BrandingModal from './components/BrandingModal.jsx';
 import { BRANDING_OPEN_EVENT } from './utils/openBranding.js';
 import { openAlertSettings, tagWeeklyBatch } from './utils/alertPrefs.js';
+import { toggleUnits } from './utils/units.js';
+import { useUnits } from './hooks/useUnits.js';
 import { useNavKeys, reachable, cyclePage, keyHint, classicKey, CLASSIC_KEY_SETTINGS } from './utils/navKeys.js';
 import { usePageHistory, useBackKey, BACK_KEY_LABEL } from './utils/pageHistory.js';
 import { gameAdBreak } from './utils/ads.js';
@@ -355,6 +357,9 @@ function AppInner() {
   useEffect(() => { preloadPagesWhenIdle(); }, []);
   // Classic (top bar + tabs) or map-first (components/MapShell.jsx), per
   // browser. In map-first the 'map' tab means "no panel open".
+  // Display units (metric / imperial). Re-keying the page below on a switch
+  // redraws every figure on it through the units formatters.
+  const units = useUnits();
   const [layout, setLayout] = useState(readLayout);
   // The map-first layout is opt-in: classic invites the player to try it until
   // they have, or have said no thanks.
@@ -933,6 +938,16 @@ function AppInner() {
         </button>
         <button
           className="btn btn-ghost"
+          data-units-toggle
+          style={{ fontSize: 11, padding: '5px 8px', fontWeight: 600 }}
+          onClick={toggleUnits}
+          title={units === 'imperial' ? 'Showing miles, feet, pounds and tons. Click for kilometres, metres, kilograms and tonnes' : 'Showing kilometres, metres, kilograms and tonnes. Click for miles, feet, pounds and tons'}
+          aria-label={`Units: ${units}. Switch to ${units === 'imperial' ? 'metric' : 'imperial'}`}
+        >
+          {units === 'imperial' ? 'mi' : 'km'}
+        </button>
+        <button
+          className="btn btn-ghost"
           data-alert-settings
           style={{ fontSize: 12, padding: '5px 9px', display: 'inline-flex', alignItems: 'center' }}
           onClick={openAlertSettings}
@@ -1000,6 +1015,9 @@ function AppInner() {
                   </>)}
                   <button role="menuitem" data-layout-switch="map" onClick={() => switchLayout('map')}>
                     <GlobeIcon size={14} /> Try map view <span className="beta-chip">Beta</span>
+                  </button>
+                  <button role="menuitem" data-units-toggle onClick={() => { toggleUnits(); }}>
+                    <span style={{ width: 14, textAlign: 'center', fontWeight: 700, fontSize: 10 }}>{units === 'imperial' ? 'mi' : 'km'}</span> Units: {units === 'imperial' ? 'Imperial (mi, ft, lb)' : 'Metric (km, m, kg)'}
                   </button>
                   <button role="menuitem" data-alert-settings onClick={() => { setShowMobileMenu(false); openAlertSettings(); }}>
                     <BellIcon size={14} /> Pop-up alerts
@@ -1204,7 +1222,7 @@ function AppInner() {
 
       {/* Page content */}
       <div className="main-content">
-        {tabContent[activeTab]}
+        <Fragment key={units}>{tabContent[activeTab]}</Fragment>
         {/* Disclaimer lives at the end of the scrollable content (desktop +
             mobile) so it's reachable on scroll without permanently occupying
             screen space. */}

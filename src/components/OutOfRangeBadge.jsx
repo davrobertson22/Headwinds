@@ -3,6 +3,7 @@
 // corrected are freighters, so the cargo list needs it as much as Routes does.
 import { Glyph } from './Icons.jsx';
 
+import { fmtKm } from '../utils/units.js';
 // Red "Out of range" badge: the aircraft on this route can no longer reach one
 // of its legs (a corrected aircraft range, or a refit that cost range), so the
 // route has stopped flying. Set by applyRangeStranding in the reducer. The
@@ -11,7 +12,7 @@ import { Glyph } from './Icons.jsx';
 export default function OutOfRangeBadge({ route, style = null }) {
   const r = route?.rangeStranded;
   if (!r) return null;
-  const km = (n) => `${Math.round(n ?? 0).toLocaleString()} km`;
+  const km = (n) => fmtKm(n ?? 0);
   return (
     <span style={{
       ...(style ?? {}),

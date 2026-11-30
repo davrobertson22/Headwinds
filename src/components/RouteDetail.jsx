@@ -37,6 +37,7 @@ import { Glyph, GlyphLabel } from './Icons.jsx';
 import { peakHoursOf } from '../models/peakHours.js';
 import { worldDemandMultOf } from '../models/economyCycle.js';
 
+import { fmtKm } from '../utils/units.js';
 // ─── Small helpers ────────────────────────────────────────────────────────────
 
 
@@ -632,7 +633,7 @@ export default function RouteDetail({ origin, dest, rrById = {}, onBack }) {
             {' '}<FuelBasisChip code={dest} />
           </div>
           <div style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 2 }}>
-            {originAirport?.city} → {destAirport?.city} · {dist.toLocaleString()} km
+            {originAirport?.city} → {destAirport?.city} · {fmtKm(dist)}
           </div>
         </div>
         {playerRoutes.length > 0 && (

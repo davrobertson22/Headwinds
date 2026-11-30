@@ -118,7 +118,7 @@ test('a row shows runway, metro, airlines and your gates', () => {
     competitors: [{ id: 'aa', name: 'Rival One', routes: { 'JFK-LHR': {} } }],
   }));
   const jfk = rowHtml(html, 'JFK');
-  assert.match(jfk, /14,511 ft/);
+  assert.match(jfk, /4,423 m/);
   assert.match(jfk, />20\.1M</, 'metro population');
   assert.match(jfk, /title="Test Air, Rival One"[^>]*>2/);
   assert.match(jfk, />3</, 'your 3 gates at JFK');

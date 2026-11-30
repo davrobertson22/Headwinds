@@ -34,6 +34,7 @@ import {
 import { AlertIcon, DotIcon, TrendDownIcon, PackageIcon, CloseIcon, BulbIcon } from './Icons.jsx';
 import { backdropDismiss } from '../utils/backdropDismiss.js';
 
+import { fmtT } from '../utils/units.js';
 // localStorage key for which dashboard cards the player has collapsed.
 const DASH_COLLAPSE_KEY = 'hw_dash_collapsed_v1';
 
@@ -599,7 +600,7 @@ export default function Dashboard({ onNavigate }) {
             label="Cargo / wk"
             value={formatMoney(cargoRevenue)}
             color="green"
-            sub={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><PackageIcon size={11} /> {Math.round(cargoTonnes).toLocaleString()} t/wk · {(() => { const n = new Set(cargoRoutes.map(r => [r.origin, r.destination].sort().join('-'))).size; return n + ' route' + (n !== 1 ? 's' : ''); })()}</span>}
+            sub={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><PackageIcon size={11} /> {fmtT(Math.round(cargoTonnes))}/wk · {(() => { const n = new Set(cargoRoutes.map(r => [r.origin, r.destination].sort().join('-'))).size; return n + ' route' + (n !== 1 ? 's' : ''); })()}</span>}
             subColor="var(--text-dim)"
             onClick={canNavigate ? () => go('routes') : undefined}
           />

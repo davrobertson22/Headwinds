@@ -55,6 +55,7 @@ import {
 import { airframeNAV, effectiveMaintAgeWeeks } from '../../packages/engine/src/data/maintenance.js';
 import { backdropDismiss } from '../utils/backdropDismiss.js';
 
+import { fmtKm, fmtT } from '../utils/units.js';
 const CAT_COLORS = {
   'Turboprop':    '#ffb43d',
   'Regional Jet': '#38d39f',
@@ -761,7 +762,7 @@ export function ConvertToFreighter({ aircraft }) {
         const wait = entry.readyInWeeks - entry.downtimeWeeks;
         const n = quote.routesToClose;
         const body = `${formatMoney(cost)} now. The ${fromType?.name} comes back as a ${conv.toType.name} `
-          + `(${conv.toType.payloadTonnes} t payload) in ${entry.readyInWeeks} weeks`
+          + `(${fmtT(conv.toType.payloadTonnes)} payload) in ${entry.readyInWeeks} weeks`
           + (wait > 0 ? ` — ${entry.downtimeWeeks} in the hangar plus ${wait} waiting for a slot on the conversion line` : '')
           + `.\n\n`
           + `It stays ${ageNow} years old, but the conversion includes a heavy check: it runs and breaks down like a `
@@ -1073,7 +1074,7 @@ export function AircraftDetail({ aircraft, onClose, onConfigure, onRetire, onSel
           {/* Specs strip */}
           <div style={{ display: 'flex', gap: 16, marginTop: 10, fontSize: 12, color: 'var(--text-muted)', flexWrap: 'wrap' }}>
             <span>⟣ {type?.seats ?? '?'} seats max</span>
-            <span title="This aircraft's reach with its current cabin and any engine or wingtip options">↔ {type ? effectiveRangeKm(aircraft, type).toLocaleString() : '?'} km range</span>
+            <span title="This aircraft's reach with its current cabin and any engine or wingtip options">↔ {type ? fmtKm(effectiveRangeKm(aircraft, type)) : '?'} range</span>
             <span><Glyph e="⛽" /> {type?.fuelBurnPer100km?.toFixed(0)} L/100km fuel burn</span>
             {aircraft.engineLabel && <span><Glyph e="🔧" /> {aircraft.engineLabel}</span>}
             {aircraft.hasWingtips  && <span style={{ color: 'var(--green)' }}>◇ Wingtips</span>}
@@ -1284,7 +1285,7 @@ export function AircraftDetail({ aircraft, onClose, onConfigure, onRetire, onSel
                       decTitle="One fewer flight per week"
                       incTitle="One more flight per week"
                     />
-                    <span>/ wk · {res.distance?.toLocaleString()} km</span>
+                    <span>/ wk · {fmtKm(res.distance)}</span>
                   </div>
                   <div style={{ color: rhColor }}>{bh.toFixed(1)}h block</div>
                 </div>
@@ -1362,7 +1363,7 @@ export function AircraftDetail({ aircraft, onClose, onConfigure, onRetire, onSel
               <span>{routeResults.reduce((s, { result }) => s + (result.passengers ?? 0), 0).toLocaleString()} pax/wk</span>
             )}
             {routeResults.some(({ result }) => result.cargo) && (
-              <span>{routeResults.reduce((s, { result }) => s + (result.tonnes ?? 0), 0).toLocaleString()} tonnes/wk</span>
+              <span>{fmtT(routeResults.reduce((s, { result }) => s + (result.tonnes ?? 0), 0))}/wk</span>
             )}
           </div>
         )}
@@ -1939,7 +1940,7 @@ const utilColorForRow = (r) => (r.avgUtilPct == null ? 'var(--text-dim)'
 function SummaryCapacity({ r }) {
   const parts = [];
   if (r.seats > 0) parts.push(`${r.seats.toLocaleString()} seats`);
-  if (r.tonnes > 0) parts.push(`${r.tonnes.toLocaleString(undefined, { maximumFractionDigits: 1 })} t`);
+  if (r.tonnes > 0) parts.push(fmtT(r.tonnes));
   return <>{parts.length ? parts.join(' · ') : '—'}</>;
 }
 

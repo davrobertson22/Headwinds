@@ -9,6 +9,7 @@ import NumberStepper from './NumberStepper.jsx';
 import { Glyph } from './Icons.jsx';
 import InfoTip from './InfoTip.jsx';
 
+import { fmtKm } from '../utils/units.js';
 /**
  * Review a Route Finder shortlist and open it in one go.
  *
@@ -105,7 +106,7 @@ export default function BatchOpenReview({ picks, setPicks, onClose }) {
                   <td style={{ ...cell, whiteSpace: 'normal' }}>
                     <span style={{ fontWeight: 700 }}>{it.origin} → {it.destination}</span>
                     {dest && <span style={{ color: 'var(--text-muted)', marginLeft: 8, fontSize: 12 }}>{dest.city}</span>}
-                    <span style={{ color: 'var(--text-dim)', marginLeft: 6, fontSize: 11 }}>{it.distKm.toLocaleString()} km</span>
+                    <span style={{ color: 'var(--text-dim)', marginLeft: 6, fontSize: 11 }}>{fmtKm(it.distKm)}</span>
                     {it.reason && (
                       <div data-batch-reason="" style={{ fontSize: 12, color: 'var(--red)', marginTop: 2 }}>
                         <Glyph e="⚠" size={11} /> {it.reason}

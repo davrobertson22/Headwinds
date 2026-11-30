@@ -37,6 +37,7 @@ import {
 import { ReplacesSection, replacesForDispatch } from './FleetRenewal.jsx';
 import { backdropDismiss } from '../utils/backdropDismiss.js';
 
+import { fmtKm, fmtKmh, fmtT } from '../utils/units.js';
 const CAT_COLORS = {
   'Turboprop':    '#ffb43d',
   'Regional Jet': '#38d39f',
@@ -630,7 +631,7 @@ export default function AircraftCheckout({ typeId, mode, onClose, replaceIds = n
               <div style={{ fontWeight: 700, fontSize: 19 }}>{type.name}</div>
               <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 3 }}>
                 {type.manufacturer} · <span style={{ color: catColor }}>{type.category}</span>
-                {' · '}{isFreighter ? `${type.payloadTonnes}t payload` : `${type.seats} seats`} · {type.range.toLocaleString()} km range{!isFreighter && (typicalSeatsOf(type) < type.seats ? ` at ${typicalSeatsOf(type)} seats` : ` at all ${type.seats} seats`)} · {cruiseSpeedKmh(type).toLocaleString()} km/h cruise
+                {' · '}{isFreighter ? `${fmtT(type.payloadTonnes)} payload` : `${type.seats} seats`} · {fmtKm(type.range)} range{!isFreighter && (typicalSeatsOf(type) < type.seats ? ` at ${typicalSeatsOf(type)} seats` : ` at all ${type.seats} seats`)} · {fmtKmh(cruiseSpeedKmh(type))} cruise
               </div>
             </div>
             <button className="btn btn-ghost" onClick={onClose} style={{ padding: '4px 10px', marginLeft: 8 }}><Glyph e="✕" /></button>
@@ -912,7 +913,7 @@ export default function AircraftCheckout({ typeId, mode, onClose, replaceIds = n
                   <div style={{ display: 'flex', gap: 10, marginTop: 4, fontSize: 11, flexWrap: 'wrap' }}>
                     <span style={{ color: 'var(--green)', fontWeight: 600 }}>↓ {Math.abs(Math.round((wingtipDef.fuelMod - 1) * 100))}% fuel</span>
                     {wingtipDef.rangeMod && wingtipDef.rangeMod !== 1.0 && (
-                      <span style={{ color: 'var(--accent)', fontWeight: 600 }}>↑ {Math.round((wingtipDef.rangeMod - 1) * 100)}% range ({type.range.toLocaleString()} → {effectiveRangeFull.toLocaleString()} km)</span>
+                      <span style={{ color: 'var(--accent)', fontWeight: 600 }}>↑ {Math.round((wingtipDef.rangeMod - 1) * 100)}% range ({fmtKm(type.range)} → {fmtKm(effectiveRangeFull)})</span>
                     )}
                     {mode === 'buy' && <span style={{ color: 'var(--text-muted)' }}>+{formatMoney(wingtipDef.cost ?? 0)} per aircraft</span>}
                     {mode === 'lease' && wingtipLeaseAdj > 0 && <span style={{ color: 'var(--text-muted)' }}>+{formatMoney(wingtipLeaseAdj)}/wk per aircraft</span>}
@@ -1038,7 +1039,7 @@ export default function AircraftCheckout({ typeId, mode, onClose, replaceIds = n
                 <span><Glyph e="✈" /></span>
                 <span>
                   Range with this cabin{' '}
-                  <strong>{effectiveRangeFull.toLocaleString()} km</strong>
+                  <strong>{fmtKm(effectiveRangeFull)}</strong>
                   {cabinRangePctGain > 0 && <span style={{ color: 'var(--green)', marginLeft: 4 }}>(+{cabinRangePctGain}%)</span>}
                   {cabinRangePctGain < 0 && <span style={{ color: 'var(--red)', marginLeft: 4 }}>({cabinRangePctGain}%: packed past the typical {typicalSeatsOf(type)} seats)</span>}
                   {' · '}{first + biz + prem + eco} seats · {typicalSeatsOf(type)} typical · {maxSeats} max
@@ -1346,7 +1347,7 @@ export default function AircraftCheckout({ typeId, mode, onClose, replaceIds = n
                   {rangePctGain > 0 && (
                     <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--accent)' }}>
                       <span><Glyph e="✈" /></span>
-                      <span>Range extended to <strong>{effectiveRange.toLocaleString()} km</strong> (+{rangePctGain}%)</span>
+                      <span>Range extended to <strong>{fmtKm(effectiveRange)}</strong> (+{rangePctGain}%)</span>
                     </span>
                   )}
                   {maintPctChange !== 0 && (

@@ -9,6 +9,7 @@ import {
   HUB_COLOR, CARGO_COLOR, RIVAL_COLOR, CONTESTED_COLOR, TAG_COLOR,
 } from './mapCore.js';
 
+import { fmtT } from '../utils/units.js';
 // Rival route map — a competitor's published network drawn on the same basemap
 // as your own.
 //
@@ -166,7 +167,7 @@ function tooltipFor(link, rivalName, networkColor = RIVAL_COLOR) {
   let stats;
   if (cargo) {
     const rate = cfg?.yieldPrice != null ? `$${cfg.yieldPrice.toFixed(2)}/t-km` : '—';
-    const tonnes = cfg?.tonnesPerWeek ? `${Math.round(cfg.tonnesPerWeek).toLocaleString()} t` : '—';
+    const tonnes = cfg?.tonnesPerWeek ? `${fmtT(Math.round(cfg.tonnesPerWeek))}` : '—';
     stats = `
       <div><span class="map-tip-lbl">Freq</span><span class="map-tip-val">${cfg?.frequency ?? 0}×/wk</span></div>
       <div><span class="map-tip-lbl">Capacity</span><span class="map-tip-val">${tonnes}</span></div>

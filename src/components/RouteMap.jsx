@@ -36,6 +36,7 @@ import {
   ALLIANCE_COLOR, CODESHARE_COLOR, CARGO_COLOR, TAG_COLOR,
 } from './mapCore.js';
 
+import { fmtKm, fmtT } from '../utils/units.js';
 // ── Viewport ownership ────────────────────────────────────────────────────────
 // The map moves the camera for exactly two reasons: the network it is drawing
 // changed extent, or the player focused a different route. Everything else —
@@ -259,7 +260,7 @@ export function routeTipHtml(g) {
 export function cargoTipHtml(g) {
   const { origin, dest } = g;
   const lf      = g.hasResult ? `${(g.loadFactor * 100).toFixed(0)}%` : '—';
-  const tonnes  = g.hasResult ? `${Math.round(g.tonnes).toLocaleString()} t` : '—';
+  const tonnes  = g.hasResult ? `${fmtT(Math.round(g.tonnes))}` : '—';
   const profit  = g.hasResult ? g.profit : 0;
   const profStr = g.hasResult ? `${profit >= 0 ? '+' : ''}${formatMoney(profit)}/wk` : '—';
   const rev     = g.hasResult ? `+${formatMoney(g.revenue)}` : '—';
@@ -1738,7 +1739,7 @@ export default function RouteMap({ fullBleed = false, paused = false } = {}) {
                       : `${g.origin.city} → ${g.dest.city}`}
                   </td>
                   <td style={{ color: 'var(--text-muted)', fontSize: 12 }}>
-                    {g.hasResult ? `${g.distance.toLocaleString()} km` : '—'}
+                    {g.hasResult ? `${fmtKm(g.distance)}` : '—'}
                   </td>
                   <td>
                     {g.hasResult ? (
