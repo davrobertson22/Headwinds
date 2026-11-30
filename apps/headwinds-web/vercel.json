@@ -28,7 +28,7 @@
       ]
     },
     {
-      "source": "/(.*)\\.(png|jpg|jpeg|webp|svg|ico|woff2)",
+      "source": "/(.*)\\.(png|jpg|jpeg|webp|svg|ico|woff2|webmanifest)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -47,6 +47,18 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/favicon.ico",
+      "destination": "/favicon.png"
+    },
+    {
+      "source": "/apple-touch-icon.png",
+      "destination": "/pwa-icon-192.png"
+    },
+    {
+      "source": "/apple-touch-icon-precomposed.png",
+      "destination": "/pwa-icon-192.png"
+    },
     {
       "source": "/play",
       "destination": "/play.html"
