@@ -705,6 +705,7 @@ export const AIRPORTS = [
   { code: 'CRL', name: 'Brussels South Charleroi', city: 'Charleroi', country: 'BE', lat: 50.46, lon: 4.45, population: 0.5, tier: 'regional', runwayFt: 10023 },
   { code: 'DRS', name: 'Dresden Airport', city: 'Dresden', country: 'DE', lat: 51.13, lon: 13.77, population: 0.6, tier: 'regional', runwayFt: 9350 },
   { code: 'EIN', name: 'Eindhoven Airport', city: 'Eindhoven', country: 'NL', lat: 51.45, lon: 5.37, population: 0.4, tier: 'regional', runwayFt: 9843 },
+  { code: 'LGG', name: 'Liège Airport', city: 'Liège', country: 'BE', lat: 50.64, lon: 5.44, population: 0.75, tier: 'regional', annualPaxM: 0.16, runwayFt: 12106 },
   { code: 'EMA', name: 'East Midlands Airport', city: 'Nottingham', country: 'GB', lat: 52.83, lon: -1.33, population: 1.0, tier: 'regional', runwayFt: 9495 },
   { code: 'FLR', name: 'Florence Airport', city: 'Florence', country: 'IT', lat: 43.81, lon: 11.2, population: 1.0, tier: 'regional', runwayFt: 5118 },
   { code: 'FUE', name: 'Fuerteventura Airport', city: 'Fuerteventura', country: 'ES', lat: 28.45, lon: -13.86, population: 0.11, tier: 'regional', runwayFt: 11220 },
