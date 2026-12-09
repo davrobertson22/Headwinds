@@ -26,7 +26,7 @@ import {
   applyReserveCovers, planCovers, freighterBodyClass, formatMoney,
   calcReconfCost, refitWeeks, fleetAvgUtilizationOf, turnTimeEffectsOf, turnTimeBreaches,
 } from './utils/simulation.js';
-import { setPlayerTurnTimes, cleanTurnTimes, clampTurnForClass, turnClassKey } from './models/turnTimes.js';
+import { setPlayerTurnTimes, playerTurnTable, cleanTurnTimes, clampTurnForClass, turnClassKey } from './models/turnTimes.js';
 import { computeMarketCap, referencePrice as mktReferencePrice, TOTAL_SHARES, cargoReferenceYield,
          setFareIndex, setNwrYieldChoke, setEraStartYear, setEraCalendarYear, setDemandModel,
          VALUATION, STOCK_MARKET, loanOutstanding, emptyPortfolio,
@@ -242,6 +242,19 @@ function runwayRefusal(route, toType, fromType) {
     + `${short.needFt.toLocaleString()} ft, ${short.code} has ${short.haveFt.toLocaleString()} ft`;
 }
 
+// Block hours read a MODULE-WIDE turn table (models/turnTimes.js) that only
+// reducer() loads from state. The pre-flights below are also called on their
+// own — by the server before the reducer (routeBlocks.mjs), and by the UI —
+// and the server process holds whichever airline it touched last. Each one
+// loads THIS state's table for the call and puts the previous one back
+// (Read2Much, Discord, 3 Dec 2026: fast turns, "spare hours", refused).
+function withOwnTurnTimes(state, fn) {
+  const prev = playerTurnTable();
+  setPlayerTurnTimes(state?.turnTimes ?? null);
+  try { return fn(); }
+  finally { setPlayerTurnTimes(prev ? { byClass: prev } : null); }
+}
+
 // ─────────────────────────────────────────────
 // ROUTE TRANSFER (Fleet: move every route from one tail to another)
 // ─────────────────────────────────────────────
@@ -251,6 +264,9 @@ function runwayRefusal(route, toType, fromType) {
 // and slot budgets are unaffected; the network moves wholesale, so the usual
 // connectivity rule is waived.
 export function transferCompatibility(state, fromAircraftId, toAircraftId) {
+  return withOwnTurnTimes(state, () => transferCompatibilityUnbracketed(state, fromAircraftId, toAircraftId));
+}
+function transferCompatibilityUnbracketed(state, fromAircraftId, toAircraftId) {
   if (fromAircraftId === toAircraftId) return { ok: false, reason: 'Same aircraft' };
   const from     = state.fleet.find(a => a.id === fromAircraftId);
   const to       = state.fleet.find(a => a.id === toAircraftId);
@@ -337,6 +353,9 @@ export function transferCompatibility(state, fromAircraftId, toAircraftId) {
 // hours), so its existing schedule counts toward the block-hour budget; and only
 // this route's legs are range- and restriction-checked.
 export function reassignCompatibility(state, routeId, toAircraftId) {
+  return withOwnTurnTimes(state, () => reassignCompatibilityUnbracketed(state, routeId, toAircraftId));
+}
+function reassignCompatibilityUnbracketed(state, routeId, toAircraftId) {
   const paxRoutes   = state.routes ?? [];
   const cargoRoutes = state.cargoRoutes ?? [];
   const route = paxRoutes.find(r => r.id === routeId) ?? cargoRoutes.find(r => r.id === routeId);
@@ -750,6 +769,9 @@ export function peakMarketFreqOn(routes, pairKey, months, freqOf = (r) => r.week
 // per-month PEAK logic (counter-seasonal routes that never share a month can
 // share the aircraft/gate budget) plus the regulatory perimeter/cap check.
 export function frequencyChangeBlockReason(state, routeId, newFreq) {
+  return withOwnTurnTimes(state, () => frequencyChangeBlockReasonUnbracketed(state, routeId, newFreq));
+}
+function frequencyChangeBlockReasonUnbracketed(state, routeId, newFreq) {
   const route = state.routes.find(r => r.id === routeId);
   if (!route) return 'Route not found';
   const target = Math.max(1, Math.round(Number(newFreq) || 0));
@@ -1049,6 +1071,9 @@ export function planBulkFrequencyBatched(state, routeIds, spec = {}) {
 // `action` is the ADD_ROUTE action shape:
 //   { origin, destination, aircraftId, weeklyFrequency, season }
 export function addRouteBlockReason(state, action) {
+  return withOwnTurnTimes(state, () => addRouteBlockReasonUnbracketed(state, action));
+}
+function addRouteBlockReasonUnbracketed(state, action) {
   const aircraft = state.fleet.find(a => a.id === action.aircraftId);
   const type     = aircraft ? getAircraftType(aircraft.typeId) : null;
   if (!aircraft || !type) return 'Aircraft not found in your fleet';
@@ -1182,6 +1207,9 @@ export function addRouteBlockReason(state, action) {
 // `action` is the ADD_CARGO_ROUTE shape:
 //   { origin, destination, aircraftId, weeklyFrequency, yieldPrice? }
 export function addCargoRouteBlockReason(state, action) {
+  return withOwnTurnTimes(state, () => addCargoRouteBlockReasonUnbracketed(state, action));
+}
+function addCargoRouteBlockReasonUnbracketed(state, action) {
   const aircraft = (state.fleet ?? []).find(a => a.id === action.aircraftId);
   const type     = aircraft ? getAircraftType(aircraft.typeId) : null;
   if (!aircraft || !type) return 'Aircraft not found in your fleet';
@@ -1285,6 +1313,9 @@ export function addCargoRouteBlockReason(state, action) {
 //
 // `action` is the ADD_TAG_ROUTE shape: { aircraftId, stops[], weeklyFrequency }
 export function addTagRouteBlockReason(state, action) {
+  return withOwnTurnTimes(state, () => addTagRouteBlockReasonUnbracketed(state, action));
+}
+function addTagRouteBlockReasonUnbracketed(state, action) {
   const aircraft = (state.fleet ?? []).find(a => a.id === action.aircraftId);
   const type     = aircraft ? getAircraftType(aircraft.typeId) : null;
   if (!aircraft || !type) return 'Aircraft not found in your fleet';
@@ -1420,6 +1451,9 @@ export function addTagRouteBlockReason(state, action) {
 // second freighter, which is how they scale frequency (each airframe = one more
 // daily round trip), exactly as a real cargo carrier would.
 export function cargoFrequencyChangeBlockReason(state, routeId, newFreq) {
+  return withOwnTurnTimes(state, () => cargoFrequencyChangeBlockReasonUnbracketed(state, routeId, newFreq));
+}
+function cargoFrequencyChangeBlockReasonUnbracketed(state, routeId, newFreq) {
   const route = (state.cargoRoutes ?? []).find(r => r.id === routeId);
   if (!route) return 'Route not found';
   const target = Math.max(1, Math.round(Number(newFreq) || 0));
