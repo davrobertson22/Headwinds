@@ -98,8 +98,13 @@ const bandOf = (table, t) => table.find(b => t >= b[0] && t < b[1]) ?? table[tab
 
 /** Local time of day (minutes) at `code` for a UTC week minute. */
 export function localTod(code, utcMin) {
-  return tod(utcMin + utcOffsetMinutes(getAirport(code)));
+  let off = OFFSET_BY_CODE.get(code);
+  if (off === undefined) OFFSET_BY_CODE.set(code, (off = utcOffsetMinutes(getAirport(code))));
+  return tod(utcMin + off);
 }
+// An airport's UTC offset is fixed for the game (standard time, no DST), and
+// the tally asks for it twice per leg: ~0.7 s of a 300-route planner ranking.
+const OFFSET_BY_CODE = new Map();
 
 /** How much a flight's arrival time counts (0–0.8) by its block minutes. */
 export function arrivalWeight(flightMin) {
@@ -181,8 +186,48 @@ const untimed = (r) => { if (!isTimed(r)) return r; const { schedule: _s, ...res
  * }
  */
 const PEAK_MEMO = new WeakMap();   // state → { month, out }: previews ask often
+const PAR_MEMO  = new WeakMap();   // routes array → { cargo, out }
+const ONE = { business: 1, leisure: 1 };
 
 export function peakHoursOf(state, month) {
+  if (state?.peakHours !== true) return null;
+  // Nothing timed by the player: the week as flown IS the automatic par, so
+  // every factor is exactly 1 and nothing is parked (holds are player-set).
+  // Answer that without building the timetable. This is most airlines most of
+  // the time, and the Route Planner asks once per candidate type on a fresh
+  // state copy, which the memo below never recognises: measured 4.5–12 s for
+  // the "Best aircraft" ranking on a 300-route airline (29 Nov 2026), ~70% of
+  // it here. tools/peak-hours-fastpath-test.mjs pins the answer to the full one.
+  const paxRoutes = state.routes ?? [], cargoRoutes = state.cargoRoutes ?? [];
+  if (!paxRoutes.some(isTimed) && !cargoRoutes.some(isTimed)) return parPeakHours(paxRoutes, cargoRoutes);
+  return peakHoursFull(state, month);
+}
+
+/** The untimed airline's answer: every route and nonstop pair at par. One that
+ *  flies no leg this month is listed at par too, which is what the full
+ *  answer's defaults give it. `flights` is not counted (nothing reads it). */
+function parPeakHours(paxRoutes, cargoRoutes) {
+  const hit = PAR_MEMO.get(paxRoutes);
+  if (hit && hit.cargo === cargoRoutes) return hit.out;
+  const routes = new Map(), pairs = new Map();
+  for (const r of [...cargoRoutes, ...paxRoutes]) {
+    routes.set(r.id, { slotMult: 1, parking: 0, holdMin: 0, business: 1, leisure: 1 });
+  }
+  for (const r of paxRoutes) {
+    if (routeStops(r).length === 2) pairs.set(pairKey(r.origin, r.destination), { business: 1, leisure: 1 });
+  }
+  const out = {
+    pairs, routes,
+    demandFor: () => ONE,
+    slotMultFor: () => 1,
+    parkingFor: () => 0,
+  };
+  PAR_MEMO.set(paxRoutes, { cargo: cargoRoutes, out });
+  return out;
+}
+
+/** The full computation, timetable and all (exported for the fast-path test). */
+export function peakHoursFull(state, month) {
   if (state?.peakHours !== true) return null;
   const hit = PEAK_MEMO.get(state);
   if (hit && hit.month === month) return hit.out;
@@ -252,7 +297,6 @@ export function peakHoursOf(state, month) {
       business: ratio(s, 'b'), leisure: ratio(s, 'l'), flights: s[0].n,
     });
   }
-  const ONE = { business: 1, leisure: 1 };
   const out = {
     pairs, routes,
     demandFor: (o, d) => pairs.get(pairKey(o, d)) ?? ONE,

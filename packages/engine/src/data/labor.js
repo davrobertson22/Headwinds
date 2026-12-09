@@ -208,6 +208,21 @@ export const CREW_SCALE_FREIGHTER = [
  */
 export function crewScaleFor(groupId, aircraftType) {
   if (!aircraftType) return 1;
+  // A type's crew scale never changes, and every fleet-growing action re-sums
+  // it over the whole fleet for every group (~50 ms per order at 300 aircraft
+  // in the 29 Nov 2026 profile). Remember it per type object.
+  if (typeof aircraftType !== 'object') return crewScaleUncached(groupId, aircraftType);
+  let byGroup = CREW_SCALE_CACHE.get(aircraftType);
+  if (!byGroup) CREW_SCALE_CACHE.set(aircraftType, (byGroup = new Map()));
+  let v = byGroup.get(groupId);
+  if (v === undefined) byGroup.set(groupId, (v = crewScaleUncached(groupId, aircraftType)));
+  return v;
+}
+const CREW_SCALE_CACHE = new WeakMap();
+
+/** crewScaleFor without the cache (exported for its test). */
+export function crewScaleUncached(groupId, aircraftType) {
+  if (!aircraftType) return 1;
   if (aircraftType.freighter) {
     const t = aircraftType.payloadTonnes ?? 0;
     const band = CREW_SCALE_FREIGHTER.find(s => t <= s.maxTonnes);

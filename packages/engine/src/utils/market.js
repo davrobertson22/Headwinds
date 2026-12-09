@@ -1067,6 +1067,11 @@ function pairIndexOf(code) {
   return _pairIndex.get(code);
 }
 
+/** Identity of the live gravity-demand table: it changes whenever the demand
+ *  model or the demand world does, so a cache built from baseCityPairDemand
+ *  can key on it (network.js connections geometry). */
+export function pairDemandMemoToken() { return _pairRows; }
+
 /** Test seam — the suite asserts the memo does not change any answer. */
 export function clearPairDemandMemo() { _pairRowsByModel.clear(); usePairDemandMemoFor(_demandModel); }
 

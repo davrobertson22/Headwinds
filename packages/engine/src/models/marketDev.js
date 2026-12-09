@@ -130,7 +130,19 @@ export function marketDevForOD(a, b, connectingFreq = 0) {
   if (_pairs == null) return 1;
   const e = _pairs[marketDevKey(a, b)];
   if (e) return e.d;
+  return marketDevConnectLevel(connectingFreq);
+}
+
+/** The level of a pair with no stored D, sold only through connections. */
+export function marketDevConnectLevel(connectingFreq = 0) {
   return marketDevTarget(MARKET_DEV_CONNECT_WEIGHT * (Number(connectingFreq) || 0), 1);
+}
+
+/** The published pairs table (key → { d, t }), or null outside a
+ *  market-development world. Read-only: the connections pass maps it onto
+ *  spoke indices instead of building a key per pair (network.js). */
+export function marketDevPairs() {
+  return _pairs;
 }
 
 // ── The target and the step ──────────────────────────────────────────────────

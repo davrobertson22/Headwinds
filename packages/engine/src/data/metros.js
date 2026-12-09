@@ -422,7 +422,10 @@ export function metroPrimary(code) {
  * the ordinary sorted pair key, so non-metro lanes are untouched.
  */
 export function metroPairKeyOf(a, b) {
-  return [metroPrimary(a), metroPrimary(b)].sort().join('-');
+  // The same string as [pa, pb].sort().join('-'), without the array: this runs
+  // once per spoke pair in the connections pass (perf profile, 29 Nov 2026).
+  const pa = metroPrimary(a), pb = metroPrimary(b);
+  return pa < pb ? pa + '-' + pb : pb + '-' + pa;
 }
 
 /** True when either endpoint belongs to a multi-airport metro. */

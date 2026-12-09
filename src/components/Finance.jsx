@@ -812,6 +812,9 @@ function PLStatement({ proj }) {
           .sort((x, y) => (y.catering - y.cateringRev) - (x.catering - x.cateringRev));
         const layoverRows = cateringByRoute.filter(r => r.layover > 0);
         const leasedRows  = fleetData.filter(f => !f.isOwned);
+        // Gates: one row per airport, so the longest list of all on a big
+        // network (Tailwinds browser profile, 30 Nov 2026). Largest fee first.
+        const gateRows    = [...gatesData].sort((x, y) => y.weeklyFee - x.weeklyFee);
         const pwFlightOps = pw ? (pw.crew ?? 0) + (pw.landingFees ?? 0) + (pw.quality ?? 0) : null;
         const pwPaxServices = pw ? (pw.catering ?? 0) + (pw.groundHandling ?? 0) : null;
         const pwOtherCosts = pw ? (pw.layover ?? 0) + (pw.compensation ?? 0) : null;
@@ -1347,7 +1350,7 @@ function PLStatement({ proj }) {
                 onToggle={() => toggleSection('airports')}
                 summary={<TotalRow label="Airports &amp; Ground (collapsed)" prior={pw ? -(pw.gates ?? 0) : undefined} weekly={-totGates} ytd={null} />}
               >
-                {gatesData.map(g => (
+                {listRows('gates', gateRows).map(g => (
                   <tr key={g.code}>
                     <td style={{ paddingLeft: 28, color: 'var(--text-muted)', fontSize: 13 }}>
                       {g.code} — {g.airport?.city} · {g.count} gate{g.count !== 1 ? 's' : ''}
@@ -1358,6 +1361,7 @@ function PLStatement({ proj }) {
                     <td />
                   </tr>
                 ))}
+                {listMore('gates', gateRows, 'airports', pw ? 4 : 3, true)}
                 <TotalRow label="Total Airport Costs" prior={pw ? -(pw.gates ?? 0) : undefined} weekly={-totGates} ytd={null} />
               </CollapsibleSection>
             )}

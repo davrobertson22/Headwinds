@@ -213,6 +213,9 @@ test('120 routes: the statement shows 25 catering rows, says how many there are,
   assert.ok(cat <= 25 + 3, `${cat} rows under Catering`);
   assert.match(html, /Showing the 25 largest of 1\d\d routes\./);
   assert.match(html, /Showing 25 of \d+ routes\./, 'crew accommodation');
+  assert.match(html, /Showing the 25 largest of 1\d\d airports\./, 'gates, one row per airport');
+  const gates = rowsUnder(html, 'Airports &amp; Ground', 'Total Airport Costs');
+  assert.ok(gates === null || gates <= 25 + 3, `${gates} rows under Airports & Ground`);
   assert.match(html, /Show all/);
   // The total line is computed from every route, not from the rows shown.
   assert.match(html, /Total catering cost/);
@@ -225,9 +228,9 @@ test('20 routes: nothing is cut and there is no "show all" line', () => {
   const cat = rowsUnder(html, '>Catering<', 'Total catering cost');
   assert.ok(cat === null || cat >= 15, `${cat} rows under Catering for 20 routes`);
 });
-test('the four long lists all go through the cut', () => {
+test('the five long lists all go through the cut (gates since 9 Dec 2026)', () => {
   const src = read('src/components/Finance.jsx');
-  for (const key of ['catering', 'layover', 'leases', 'maint']) {
+  for (const key of ['catering', 'layover', 'leases', 'maint', 'gates']) {
     assert.match(src, new RegExp(`listRows\\('${key}', \\w+\\)`), key);
     assert.match(src, new RegExp(`listMore\\('${key}', \\w+, '[^']+', pw \\? 4 : 3`), key);
   }

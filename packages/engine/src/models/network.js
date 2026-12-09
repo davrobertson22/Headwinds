@@ -32,9 +32,10 @@
  * trade-off between launching profitable direct routes and preserving alliance revenue.
  */
 
-import { baseCityPairDemand, routeDistance, referencePrice, getDemandModel, distanceKm } from '../utils/market.js';
+import { baseCityPairDemand, routeDistance, referencePrice, getDemandModel, distanceKm, pairDemandMemoToken } from '../utils/market.js';
 import { getAirport } from '../data/airports.js';
-import { marketDevForOD, marketDevActive } from './marketDev.js';
+import { marketDevForOD, marketDevActive, marketDevPairs, marketDevConnectLevel } from './marketDev.js';
+import { metroPrimary } from '../data/metros.js';
 import {
   buildRouteMarket,
   buildCompetitorOffer,
@@ -1801,9 +1802,6 @@ export function primeOwnMetalCuts(list) {
  */
 export function selectOwnMetalMarkets(hub, spokes, limit = Infinity, perSpoke = 0) {
   const capped = Number.isFinite(limit);
-  const hubAp = getAirport(hub);
-  const aps   = spokes.map((x) => getAirport(x.spoke));
-  const kmHub = aps.map((ap) => (ap && hubAp ? Math.round(distanceKm(hubAp, ap)) : 0));
   // Lowest score; among equals the LATEST seen, which a stable sort ranks last.
   const worstOf = (list) => {
     let w = 0;
@@ -1832,40 +1830,175 @@ export function selectOwnMetalMarkets(hub, spokes, limit = Infinity, perSpoke = 
   const top = { list: [], worst: -1 };
   const per = capped && perSpoke > 0 ? spokes.map(() => ({ list: [], worst: -1 })) : null;
   let n = 0;                 // candidates seen (the enumeration rank)
-  for (let i = 0; i < spokes.length; i++) {
-    const a = spokes[i];
-    for (let j = i + 1; j < spokes.length; j++) {
-      const b = spokes[j];
-      if (a.spoke === b.spoke) continue;
-      const kmDirect = aps[i] && aps[j] ? Math.round(distanceKm(aps[i], aps[j])) : 0;
-      if (kmDirect > 0 && (kmHub[i] + kmHub[j]) > MAX_CIRCUITY * kmDirect) continue;
-      // A through tag service already sells this O&D — don't double-book it.
-      if (a.tagParents.size > 0 && b.tagParents.size > 0) {
-        let sharedTag = false;
-        for (const t of a.tagParents) { if (b.tagParents.has(t)) { sharedTag = true; break; } }
-        if (sharedTag) continue;
+  // Everything after the geometry: the demand at this week's market level, the
+  // score and the cut. `dev` is D for the pair (1 outside a market-development
+  // world).
+  const consider = (i, j, kmHubI, kmHubJ, kmDirect, base, dev) => {
+    const a = spokes[i], b = spokes[j];
+    // A pair too thin to pass even at twice its gravity (D never leaves
+    // 0.70–1.30) needs no D.
+    if (!(Math.round(base * 2) >= MIN_OD_DEMAND_PAX)) return;
+    const aFirst = a.spoke < b.spoke;
+    const origin = aFirst ? a.spoke : b.spoke;
+    const dest   = aFirst ? b.spoke : a.spoke;
+    const odDemand = Math.round(base * dev(i, j, origin, dest));
+    if (!odDemand || odDemand < MIN_OD_DEMAND_PAX) return;
+    const score = ownMetalMarketScore(odDemand, kmHubI, kmHubJ, kmDirect);
+    if (!(score > 0)) return;
+    const rank = n++;
+    if (capped && !wouldTake(top, limit, score)
+        && !(per && (wouldTake(per[i], perSpoke, score) || wouldTake(per[j], perSpoke, score)))) return;
+    const c = { a, b, origin, dest, odDemand, score, n: rank, i, j };
+    if (!capped) { top.list.push(c); return; }
+    offer(top, limit, c);
+    if (per) { offer(per[i], perSpoke, c); offer(per[j], perSpoke, c); }
+  };
+
+  const geo = ownMetalGeometry(hub, spokes);
+  if (geo) {
+    // The remembered geometry, with this week's D from the stored table.
+    const dev = ownMetalDevLookup(spokes);
+    const { ci, cj, km, base, kmHub } = geo;
+    for (let k = 0; k < ci.length; k++) {
+      const i = ci[k], j = cj[k];
+      consider(i, j, kmHub[i], kmHub[j], km[k], base[k], dev);
+    }
+  } else {
+    const hubAp = getAirport(hub);
+    const aps   = spokes.map((x) => getAirport(x.spoke));
+    const kmHub = aps.map((ap) => (ap && hubAp ? Math.round(distanceKm(hubAp, ap)) : 0));
+    const dev = (i, j, origin, dest) => marketDevForOD(origin, dest, Math.min(spokes[i].freq ?? 0, spokes[j].freq ?? 0));
+    for (let i = 0; i < spokes.length; i++) {
+      const a = spokes[i];
+      for (let j = i + 1; j < spokes.length; j++) {
+        const b = spokes[j];
+        if (a.spoke === b.spoke) continue;
+        const kmDirect = aps[i] && aps[j] ? Math.round(distanceKm(aps[i], aps[j])) : 0;
+        if (kmDirect > 0 && (kmHub[i] + kmHub[j]) > MAX_CIRCUITY * kmDirect) continue;
+        // A through tag service already sells this O&D — don't double-book it.
+        if (a.tagParents.size > 0 && b.tagParents.size > 0) {
+          let sharedTag = false;
+          for (const t of a.tagParents) { if (b.tagParents.has(t)) { sharedTag = true; break; } }
+          if (sharedTag) continue;
+        }
+        const base = baseCityPairDemand(a.spoke < b.spoke ? a.spoke : b.spoke, a.spoke < b.spoke ? b.spoke : a.spoke);
+        consider(i, j, kmHub[i], kmHub[j], kmDirect, base, dev);
       }
-      const aFirst = a.spoke < b.spoke;
-      const origin = aFirst ? a.spoke : b.spoke;
-      const dest   = aFirst ? b.spoke : a.spoke;
-      const odDemand = Math.round(baseCityPairDemand(origin, dest)
-        * marketDevForOD(origin, dest, Math.min(a.freq ?? 0, b.freq ?? 0)));
-      if (!odDemand || odDemand < MIN_OD_DEMAND_PAX) continue;
-      const score = ownMetalMarketScore(odDemand, kmHub[i], kmHub[j], kmDirect);
-      if (!(score > 0)) continue;
-      const rank = n++;
-      if (capped && !wouldTake(top, limit, score)
-          && !(per && (wouldTake(per[i], perSpoke, score) || wouldTake(per[j], perSpoke, score)))) continue;
-      const c = { a, b, origin, dest, odDemand, score, n: rank, i, j };
-      if (!capped) { top.list.push(c); continue; }
-      offer(top, limit, c);
-      if (per) { offer(per[i], perSpoke, c); offer(per[j], perSpoke, c); }
     }
   }
   if (!per) return capped ? top.list.sort((x, y) => x.n - y.n) : top.list;
   const kept = new Set(top.list);
   for (const h of per) for (const c of h.list) kept.add(c);
   return [...kept].sort((x, y) => x.n - y.n);
+}
+
+// ── Connections geometry memo (market-development worlds) ───────────────────
+// The pass above is quadratic in a hub's spokes, and in a market-development
+// world (every new game) its answer moves with each pair's D, so the cut memo
+// cannot be used (perf profile 29 Nov 2026: ~1 s a call at a 1,672-spoke hub,
+// paid every tick and every planner projection). What does NOT move is the
+// geometry: which pairs pass the circuity test, their distance and their
+// gravity demand. That is remembered here per (gravity table, hub, spoke list)
+// in typed arrays — 16 bytes a surviving pair, ~12 MB at 1,672 spokes — and D
+// is applied each call from the stored table, mapped onto spoke indices so the
+// loop builds no pair keys. Same candidates in the same order as the direct
+// loop (tools/own-metal-geometry-memo-test.mjs). Spoke lists with tag services
+// take the direct loop: tags change which pairs are skipped.
+const OWN_METAL_GEO_MEMO = new WeakMap();   // gravity table → Map(key → geometry)
+// Headwinds: the server ticks every airline in a world in one process, so this
+// memo holds every qualifying hub of every airline, not one player's. A count
+// cap (Tailwinds keeps 6) would evict on every tick in a world with more hubs
+// than that and never hit. Kept instead up to a memory budget (16 bytes a
+// surviving pair: a 1,000-spoke hub is ~5 MB), least recently used out first.
+export const OWN_METAL_GEO_BUDGET_BYTES = 160 * 1024 * 1024;
+const geoBytes = new WeakMap();             // gravity table → bytes held
+const geoStats = { builds: 0, hits: 0 };
+export function ownMetalGeometryStats() { return { ...geoStats }; }
+/** Spoke lists remembered under the live gravity table (test seam). */
+export function ownMetalGeometryCount() { return OWN_METAL_GEO_MEMO.get(pairDemandMemoToken())?.size ?? 0; }
+
+function ownMetalGeometry(hub, spokes) {
+  if (!ownMetalCutMemoOn || !marketDevActive() || spokes.length < OWN_METAL_CUT_MEMO_MIN_SPOKES
+      || spokes.length > 65535 || !spokes.every((x) => x.tagParents.size === 0)) return null;
+  const token = pairDemandMemoToken();
+  let byKey = OWN_METAL_GEO_MEMO.get(token);
+  if (!byKey) OWN_METAL_GEO_MEMO.set(token, (byKey = new Map()));
+  const key = getDemandModel() + '|' + hub + '|' + spokes.map((x) => x.spoke).join(',');
+  const hit = byKey.get(key);
+  if (hit) {
+    byKey.delete(key); byKey.set(key, hit);   // most recent last
+    geoStats.hits++;
+    return hit;
+  }
+  const hubAp = getAirport(hub);
+  const aps   = spokes.map((x) => getAirport(x.spoke));
+  const kmHub = aps.map((ap) => (ap && hubAp ? Math.round(distanceKm(hubAp, ap)) : 0));
+  let cap = 1024, len = 0;
+  let ci = new Uint16Array(cap), cj = new Uint16Array(cap), km = new Int32Array(cap), base = new Float64Array(cap);
+  for (let i = 0; i < spokes.length; i++) {
+    const a = spokes[i].spoke;
+    for (let j = i + 1; j < spokes.length; j++) {
+      const b = spokes[j].spoke;
+      if (a === b) continue;
+      const kmDirect = aps[i] && aps[j] ? Math.round(distanceKm(aps[i], aps[j])) : 0;
+      if (kmDirect > 0 && (kmHub[i] + kmHub[j]) > MAX_CIRCUITY * kmDirect) continue;
+      if (len === cap) {
+        cap *= 2;
+        const grow = (A, T) => { const x = new T(cap); x.set(A); return x; };
+        ci = grow(ci, Uint16Array); cj = grow(cj, Uint16Array); km = grow(km, Int32Array); base = grow(base, Float64Array);
+      }
+      ci[len] = i; cj[len] = j; km[len] = kmDirect;
+      base[len] = baseCityPairDemand(a < b ? a : b, a < b ? b : a);
+      len++;
+    }
+  }
+  const geo = { ci: ci.slice(0, len), cj: cj.slice(0, len), km: km.slice(0, len), base: base.slice(0, len), kmHub };
+  const size = (geo.ci.length * 16) + 256;
+  let held = geoBytes.get(token) ?? 0;
+  for (const [k, g] of byKey) {
+    if (held + size <= OWN_METAL_GEO_BUDGET_BYTES) break;
+    byKey.delete(k); held -= (g.ci.length * 16) + 256;
+  }
+  byKey.set(key, geo);
+  geoBytes.set(token, held + size);
+  geoStats.builds++;
+  return geo;
+}
+
+/** D for spoke pair (i, j): the stored level where the table has the pair
+ *  (keyed by metro primaries, as marketDevKey), else the level its
+ *  connecting frequency implies. Equal to marketDevForOD for every pair. */
+function ownMetalDevLookup(spokes) {
+  const pairs = marketDevPairs();
+  if (pairs == null) return () => 1;
+  const N = spokes.length;
+  const byPrimary = new Map();   // metro primary → spoke indices
+  spokes.forEach((x, i) => {
+    const p = metroPrimary(x.spoke);
+    const list = byPrimary.get(p);
+    if (list) list.push(i); else byPrimary.set(p, [i]);
+  });
+  const stored = new Map();      // i * N + j (i < j) → d
+  for (const k in pairs) {
+    const dash = k.indexOf('-');
+    if (dash < 0) continue;
+    const A = byPrimary.get(k.slice(0, dash)), B = byPrimary.get(k.slice(dash + 1));
+    if (!A || !B) continue;
+    const d = pairs[k].d;
+    for (const i of A) for (const j of B) {
+      if (i === j) continue;
+      stored.set(i < j ? i * N + j : j * N + i, d);
+    }
+  }
+  const levelAt = new Map();     // connecting frequency → level
+  return (i, j) => {
+    const d = stored.get(i * N + j);
+    if (d !== undefined) return d;
+    const f = Math.min(spokes[i].freq ?? 0, spokes[j].freq ?? 0);
+    let v = levelAt.get(f);
+    if (v === undefined) levelAt.set(f, (v = marketDevConnectLevel(f)));
+    return v;
+  };
 }
 
 export function buildOwnMetalConnections(playerRoutes = [], seatsByRouteKey = {}, legacy = false, opts = {}) {
