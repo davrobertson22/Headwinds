@@ -26,6 +26,7 @@ import {
   applyReserveCovers, planCovers, freighterBodyClass, formatMoney,
   calcReconfCost, refitWeeks, fleetAvgUtilizationOf, turnTimeEffectsOf, turnTimeBreaches,
 } from './utils/simulation.js';
+import { setSeasonalFares, cleanSeasonalFares, cleanSeasonSetting } from './models/seasonalFares.js';
 import { setPlayerTurnTimes, playerTurnTable, cleanTurnTimes, clampTurnForClass, turnClassKey } from './models/turnTimes.js';
 import { computeMarketCap, referencePrice as mktReferencePrice, TOTAL_SHARES, cargoReferenceYield,
          setFareIndex, setNwrYieldChoke, setEraStartYear, setEraCalendarYear, setDemandModel,
@@ -2226,6 +2227,7 @@ function reducer(state, action) {
   // join from its world; absent = classic. Every airline in a world shares it.
   setDemandModel(state?.demandModel);
   setPlayerTurnTimes(state?.turnTimes ?? null);   // this airline's turn times (models/turnTimes.js)
+  setSeasonalFares(state);   // this airline's seasonal fares (models/seasonalFares.js)
   // Market development (models/marketDev.js): the WORLD's table, injected by
   // the rival overlay (server humanRivals.mjs) on every read and tick; absent
   // or unflagged → off. The server tick advances it, never the reducer.
@@ -4820,6 +4822,46 @@ function reducer(state, action) {
         routes: changedPax ? routes : state.routes,
         cargoRoutes: changedCargo ? cargoRoutes : state.cargoRoutes,
       };
+    }
+
+    // action: { peakPct?, offPeakPct? } — the airline-wide seasonal fares
+    // (models/seasonalFares.js): the percentage every pair without its own
+    // setting charges above its fare in peak months / below it off-peak.
+    // Stepped and clamped; 0/0 removes the default. Free and instant.
+    case 'SET_SEASONAL_FARES': {
+      const cur = state.seasonalFares ?? {};
+      const next = cleanSeasonalFares({
+        ...cur,
+        peakPct:    action.peakPct    !== undefined ? action.peakPct    : cur.peakPct,
+        offPeakPct: action.offPeakPct !== undefined ? action.offPeakPct : cur.offPeakPct,
+      });
+      if (JSON.stringify(next) === JSON.stringify(state.seasonalFares ?? null)) return state;
+      setSeasonalFares({ ...state, seasonalFares: next });
+      if (next) return { ...state, seasonalFares: next };
+      const { seasonalFares: _old, ...rest } = state;
+      return rest;
+    }
+
+    // action: { routeIds: [...], setting: { peakPct, offPeakPct } | null } —
+    // seasonal fares for the PAIRS those routes fly (fares belong to the pair),
+    // overriding the airline's. null puts the pairs back on the airline setting.
+    case 'SET_PAIR_SEASONAL_FARES': {
+      const ids = new Set(action.routeIds ?? []);
+      const keys = new Set();
+      for (const r of state.routes ?? []) if (ids.has(r.id)) keys.add(routePairKey(r.origin, r.destination));
+      if (keys.size === 0) return state;
+      const cur = state.seasonalFares ?? {};
+      const byPair = { ...(cur.byPair ?? {}) };
+      const setting = action.setting == null ? null : cleanSeasonSetting(action.setting);
+      for (const k of keys) {
+        if (setting) byPair[k] = setting; else delete byPair[k];
+      }
+      const next = cleanSeasonalFares({ ...cur, byPair });
+      if (JSON.stringify(next) === JSON.stringify(state.seasonalFares ?? null)) return state;
+      setSeasonalFares({ ...state, seasonalFares: next });
+      if (next) return { ...state, seasonalFares: next };
+      const { seasonalFares: _old, ...rest } = state;
+      return rest;
     }
 
     // action: { banks: { [hubCode]: setting | null } } — hub-bank worlds only.
@@ -9126,6 +9168,12 @@ function reconcileState(parsed) {
     const tt = cleanTurnTimes(parsed.turnTimes);
     parsed = { ...parsed };
     if (tt) parsed.turnTimes = tt; else delete parsed.turnTimes;
+  }
+  // Seasonal fares (models/seasonalFares.js): well-formed or dropped.
+  if (parsed.seasonalFares != null) {
+    const sf = cleanSeasonalFares(parsed.seasonalFares);
+    parsed = { ...parsed };
+    if (sf) parsed.seasonalFares = sf; else delete parsed.seasonalFares;
   }
 
   // 1. De-duplicate fleet: if two aircraft share an ID, keep the last one.

@@ -52,6 +52,7 @@ import { bulkFareCliffPreview, networkFareCliff, fareCliffRatio, fareCliffRatioM
 import { tailRoutesIn, tailCommitted } from '../utils/tailRoutes.js';
 
 import { fmtFt, fmtKm } from '../utils/units.js';
+import { SeasonalFaresModal, RouteSeasonControl } from './SeasonalFares.jsx';
 // ─── Remembered view settings ────────────────────────────────────────────────
 // How the player likes this page laid out: the card sort, the table's sort
 // column + direction, and Table vs Cards when they've picked one. Kept in
@@ -279,6 +280,9 @@ export default function Routes() {
   // Bulk frequency modal (header button). Declared after tagAddStops: a test
   // seeds the useState slots above by position.
   const [showFreqModal, setShowFreqModal] = useState(false);
+  // Seasonal fares modal (models/seasonalFares.js). Kept after tagAddStops:
+  // tools/multistop-add-aircraft-placement-test seeds Routes' hooks by position.
+  const [showSeasonModal, setShowSeasonModal] = useState(false);
 
   // View mode: 'table' (default — scales to hundreds of routes) | 'cards'
   const [viewMode, setViewModeState] = useState(() => {
@@ -1007,6 +1011,16 @@ export default function Routes() {
             <button
               className="btn btn-ghost"
               style={{ fontSize: 12, padding: '4px 10px' }}
+              onClick={() => setShowSeasonModal(true)}
+              title="Charge more in each route's peak months and less off-peak"
+            >
+              <GlyphLabel size={12} text="🗓 Seasonal Fares" />
+            </button>
+          )}
+          {routeGroups.length > 0 && (
+            <button
+              className="btn btn-ghost"
+              style={{ fontSize: 12, padding: '4px 10px' }}
               onClick={() => setShowFreqModal(true)}
               title="Add or remove flights across many routes at once, filtered by load factor"
             >
@@ -1361,6 +1375,17 @@ export default function Routes() {
           allGroups={groupsWithStats}
           onApply={applyFrequencyPlan}
           onClose={() => setShowFreqModal(false)}
+        />
+      )}
+
+      {/* Seasonal fares: airline-wide, or the selected routes (models/seasonalFares.js) */}
+      {showSeasonModal && (
+        <SeasonalFaresModal
+          state={state}
+          dispatch={dispatch}
+          selectedCount={selectedGroups.length}
+          selectedRouteIds={selectedGroups.flatMap(g => g.routes.map(r => r.id))}
+          onClose={() => setShowSeasonModal(false)}
         />
       )}
 
@@ -2884,6 +2909,7 @@ export function PricingPanel({ route, aircraft, type }) {
         onCommitMany={(updates) =>
           dispatch({ type: 'UPDATE_CLASS_PRICES', routeId: route.id, updates })}
       />
+      <RouteSeasonControl state={state} dispatch={dispatch} route={route} />
     </div>
   );
 }

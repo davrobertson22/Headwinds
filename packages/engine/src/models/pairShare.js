@@ -42,7 +42,8 @@ import { rivalIndexFor, rivalOneStopOffersFor, rivalsOn, isLegacy, runNetworkTic
 import { airlineWeeks, hubTimetable, scheduleInputsOf } from './schedule.js';
 import { peakHoursOf, timetableFieldsFor, peakLandingFee } from './peakHours.js';
 import { getAlliance, allianceMembers } from '../data/alliances.js';
-import { memberPairKeysOf, routeDistance } from '../utils/market.js';
+import { memberPairKeysOf, routeDistance, referencePrice } from '../utils/market.js';
+import { setSeasonalFares } from './seasonalFares.js';
 import { campaignDemandBoostPct } from '../data/overhead.js';
 import { getAircraftType } from '../data/aircraft.js';
 import { fuelSimMultiplierOf } from '../utils/fuelOps.js';
@@ -70,6 +71,7 @@ import {
   stateLoyaltyFields,
   statePricingFields,
   routeDistanceKm,
+  seasonalClassPrices, seasonalFareMultiplier,
 } from '../utils/simulation.js';
 import { worldDemandMultOf } from './economyCycle.js';
 import { inheritedWeeksOpen } from './pairMaturity.js';
@@ -107,7 +109,7 @@ export function stateDemandMult(state, origin, destination, eventOnly) {
  * @param {object[]} pairRoutes  the player's routes on this pair (≥1)
  * @returns {object|null}
  */
-export function buildPlayerPairOffer(state, pairRoutes) {
+export function buildPlayerPairOffer(state, pairRoutes, month = null) {
   if (!pairRoutes || pairRoutes.length === 0) return null;
   const r0 = pairRoutes[0];
   const fleet = state.fleet ?? [];
@@ -140,7 +142,11 @@ export function buildPlayerPairOffer(state, pairRoutes) {
   if (totalFreq <= 0 || qualityN === 0) return null;
 
   const key = pairKeyOf(r0.origin, r0.destination);
-  const cp  = state.routePricing?.[key] ?? r0.classPrices ?? {};
+  // Seasonal fares (models/seasonalFares.js): the month's fare, as the tick's
+  // pooled offer charges it (its routes are priced for the month on hydration).
+  const cp  = seasonalClassPrices(state.routePricing?.[key] ?? r0.classPrices ?? {},
+    month != null ? seasonalFareMultiplier(r0.origin, r0.destination, month) : 1,
+    referencePrice(r0.origin, r0.destination));
   const ecoPrice = Math.max(1, cp.economy ?? r0.ticketPrice ?? 1);
   // A business FARE with no business SEATS is not a cabin — leaving it non-null
   // would let the model sell premium demand this pair cannot carry.
@@ -351,6 +357,7 @@ function withAbsWeek(state, gameDate) {
 }
 
 export function pairMarketShare(state, origin, destination, opts = {}) {
+  setSeasonalFares(state);   // this state's seasonal fares (models/seasonalFares.js), as the tick reads them
   const gameDate = withAbsWeek(state, opts.gameDate ?? state.gameDate) ?? { month: 6 };
   const key = pairKeyOf(origin, destination);
 
@@ -376,7 +383,7 @@ export function pairMarketShare(state, origin, destination, opts = {}) {
     pairRoutes.length ? routeMaturityFactor(weeksOpen) : 1,
     opts.demandMult ?? stateDemandMult(state, origin, destination));
 
-  const playerOffer = buildPlayerPairOffer(state, pairRoutes);
+  const playerOffer = buildPlayerPairOffer(state, pairRoutes, gameDate.month);
   const rivalOffers = buildRivalPairOffers(state, market);
 
   // ── Metro lane: ONE share fight per metro pair, exactly as weeklyTick runs it
@@ -416,7 +423,7 @@ export function pairMarketShare(state, origin, destination, opts = {}) {
     if (rs.length === 0 && !rival) continue;
     if (rs.length === 0) unservedSiblingRival = true;
     if (rs.length > 0) {
-      const o = buildPlayerPairOffer(state, rs);
+      const o = buildPlayerPairOffer(state, rs, gameDate.month);
       if (o) {
         siblingPlayerOffers.push(o);
         siblingPairs.push(k);
@@ -982,6 +989,7 @@ export function projectConnectingFeed(state, spec) {
  * }|null}
  */
 export function projectRouteAddition(state, spec) {
+  setSeasonalFares(state);   // this state's seasonal fares (models/seasonalFares.js), as the tick reads them
   const {
     origin, destination, aircraft, weeklyFrequency,
     classPrices, ticketPrice, cateringLevel, season,

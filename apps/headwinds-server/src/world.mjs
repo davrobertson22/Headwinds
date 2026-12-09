@@ -71,6 +71,10 @@ export const ALLOWED_PLAYER_ACTIONS = new Set([
   // guard keeps to known classes and this airline's routes; the reducer clamps
   // and refuses any change that breaks a tail's block-hour cap.
   'SET_TURN_TIMES', 'SET_ROUTE_TURN',
+  // Seasonal fares (models/seasonalFares.js): airline-wide, and per pair for
+  // this airline's own routes. The guard checks the numbers and the route ids;
+  // the reducer steps and clamps them.
+  'SET_SEASONAL_FARES', 'SET_PAIR_SEASONAL_FARES',
   // Fuel farms (§8): capex, thresholds, the ownership race and the close refund
   // are the reducer's (canTakeFarm); the guard checks the airport code.
   'BUY_FUEL_STAKE', 'BUILD_FUEL_FARM', 'CLOSE_FUEL_FARM',

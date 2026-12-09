@@ -19,12 +19,13 @@
 // Injection is idempotent and rebuilt from scratch every time — a rival's
 // view is never trusted from the stored blob.
 import { setPlayerTurnTimes } from '@tailwinds/engine/models/turnTimes.js';
+import { setSeasonalFares } from '@tailwinds/engine/models/seasonalFares.js';
 import { createHash } from 'node:crypto';
 import { referencePrice, cargoReferenceYield, TOTAL_SHARES, setFareIndex, setNwrYieldChoke, setEraStartYear, setDemandModel } from '@tailwinds/engine/utils/market.js';
 import { eraFareIndex } from '@tailwinds/engine/data/era.js';
 import { getAircraftType } from '@tailwinds/engine/data/aircraft.js';
 import { calcPositioning } from '@tailwinds/engine/models/positioning.js';
-import { stateBrandReach, stateLoungeFields, stateTravelPartnerFields, stateLoyaltyFields, statePricingFields, loyaltyPresence, stateDevaluationNotice, calendarYear, calendarYearFrac, routeDistanceKm, isRouteActive, weekToGameDate, routeRangeShortfall, routeStops } from '@tailwinds/engine/utils/simulation.js';
+import { stateBrandReach, stateLoungeFields, stateTravelPartnerFields, stateLoyaltyFields, statePricingFields, loyaltyPresence, stateDevaluationNotice, calendarYear, calendarYearFrac, routeDistanceKm, isRouteActive, weekToGameDate, routeRangeShortfall, routeStops, seasonalFareMultiplier, clampClassPrice } from '@tailwinds/engine/utils/simulation.js';
 import { isOutOfService } from '@tailwinds/engine/data/maintenance.js';
 import { unstaffedAircraftIds } from '@tailwinds/engine/data/labor.js';
 import { HUB_TIERS } from '@tailwinds/engine/models/demand.js';
@@ -164,10 +165,23 @@ function cabinForRoute(state, route) {
 }
 
 // The premium fare a rival actually charges on a pair, or null when they sell no
-// premium cabin. Mirrors the player's own classPrices lookup.
+// premium cabin. Mirrors the player's own classPrices lookup. This month's fare:
+// the rival's own seasonal fares apply (see seasonalFareFor).
 function businessFareFor(state, key, route) {
   const p = state.routePricing?.[key];
-  return p?.businessClass ?? p?.firstClass ?? p?.premiumEconomy ?? route?.classPrices?.businessClass ?? null;
+  const base = p?.businessClass ?? p?.firstClass ?? p?.premiumEconomy ?? route?.classPrices?.businessClass ?? null;
+  return seasonalFareFor(state, route, base, 'businessClass');
+}
+
+// What a rival charges THIS month (engine models/seasonalFares.js): their pair
+// fare moved by THEIR seasonal setting — read off their own state, never the
+// module table, which on a server belongs to whichever airline ticked last.
+// Exactly the stored fare when they have none set, or in a shoulder month.
+function seasonalFareFor(state, route, fare, cls = 'economy') {
+  if (fare == null || !state?.seasonalFares || !route) return fare;
+  const month = weekToGameDate(state.week ?? 1).monthIndex;
+  const mult = seasonalFareMultiplier(route.origin, route.destination, month, state.seasonalFares);
+  return mult === 1 ? fare : clampClassPrice(fare * mult, referencePrice(route.origin, route.destination), cls);
 }
 
 // ── Cargo network (public) ────────────────────────────────────────────────────
@@ -363,7 +377,7 @@ export function toHumanCompetitor(airlineRow, { allianceId = null, allianceName 
   for (const r of s.routes ?? []) {
     if (!flies(r)) continue;
     const key = pairKeyOf(r.origin, r.destination);
-    const econ = s.routePricing?.[key]?.economy ?? r.ticketPrice ?? null;
+    const econ = seasonalFareFor(s, r, s.routePricing?.[key]?.economy ?? r.ticketPrice ?? null);
     const ref = referencePrice(r.origin, r.destination);
     const freq = r.weeklyFrequency ?? 0;
     const typeId = (s.fleet ?? []).find((a) => a.id === r.aircraftId)?.typeId ?? null;
@@ -591,7 +605,7 @@ export function toRivalSpecs(airlineRow, { competitors = null } = {}) {
   for (const r of s.routes ?? []) {
     if (!flies(r)) continue;
     const key = pairKeyOf(r.origin, r.destination);
-    const econ = s.routePricing?.[key]?.economy ?? r.ticketPrice ?? null;
+    const econ = seasonalFareFor(s, r, s.routePricing?.[key]?.economy ?? r.ticketPrice ?? null);
     const ref = referencePrice(r.origin, r.destination);
     const spec = byPair[key] ?? {
       competitorId: rivalIdOf(airlineRow),
@@ -1430,6 +1444,7 @@ export async function buildWorldRivalViews(prisma, worldId, { airlines = null, s
     const knobs = JSON.stringify([_fi, _st?.startYear ?? null, _st?.newWorldRestrictions === true, _st?.demandModel ?? null, fuelStationsOn(_st)]);
     setFuelStationDiscounts(null);   // rival views carry no airline's farms
     setPlayerTurnTimes(null);        // …nor any airline's turn times (models/turnTimes.js)
+    setSeasonalFares(null);          // …nor any airline's seasonal fares (models/seasonalFares.js)
     // The knobs above are set on every call (the request that follows may read
     // them before its reducer does). The derivation itself is remembered for
     // as long as these exact rows are — see pricedViewsFor.

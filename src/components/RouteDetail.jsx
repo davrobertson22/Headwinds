@@ -24,7 +24,7 @@ import {
   isRouteActive, routeActiveMonths, routeQualityBreakdown, fleetAvgUtilization, routeDistanceKm,
   buildEventDemandModel, CLASS_FARE_MULTIPLIERS, routeStops,
   stateLoungeFields, stateTravelPartnerFields, stateLoyaltyFields, statePricingFields, stateGroundHandlingFields, stateCateringFields, stateCateringCapReport, stateCateringKitchenReport, stateBrandReach, stateSensReduction,
-  turnTimeEffectsOf,
+  turnTimeEffectsOf, seasonalClassPrices, seasonalFareMultiplier,
 } from '../utils/simulation.js';
 import { weeklyLandingFee } from '../data/overhead.js';
 import {
@@ -362,7 +362,9 @@ export default function RouteDetail({ origin, dest, rrById = {}, onBack }) {
         // routePricing[pairKey] and every tail on the lane flies that price, so
         // that is the single source of truth pairShare.buildPlayerPairOffer
         // reads and the tick sells at.
-        const cp        = state.routePricing?.[routeKey] ?? route.classPrices ?? {};
+        // …at this month's seasonal fare (models/seasonalFares.js), as the tick charges it.
+        const cp        = seasonalClassPrices(state.routePricing?.[routeKey] ?? route.classPrices ?? {},
+          seasonalFareMultiplier(origin, dest, gameDate.month), refP);
         const ecoPrice  = cp.economy ?? route.ticketPrice;
         const bizSeats  = (aircraft.config?.businessClass ?? 0) * totalFreq;
         playerOffer = {
@@ -417,7 +419,7 @@ export default function RouteDetail({ origin, dest, rrById = {}, onBack }) {
     const allOffers  = [...(playerOffer ? [playerOffer] : []), ...compOffers];
     const results    = computeMarketShare(market, allOffers, { legacy: isLegacy(rivalIndexFor(state)) });
     return { shareResults: results };
-  }, [playerRoutes, competitorsOnRoute, viaOffers, market, origin, dest, state.hub, hubs, maxHubBonus]);
+  }, [playerRoutes, competitorsOnRoute, viaOffers, market, origin, dest, state.hub, hubs, maxHubBonus, state.seasonalFares, state.routePricing]);
 
   // Live simulate each player aircraft.
   // When multiple aircraft share this O&D we pre-compute combined demand and

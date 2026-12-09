@@ -12,6 +12,7 @@ import { farmDiscountsOf } from '../../packages/engine/src/data/fuelFarm.js';
 import { absoluteWeek } from '../../packages/engine/src/utils/fuel.js';
 import { setMarketDev } from '../../packages/engine/src/models/marketDev.js';
 import { setPlayerTurnTimes } from '../../packages/engine/src/models/turnTimes.js';
+import { setSeasonalFares } from '../../packages/engine/src/models/seasonalFares.js';
 
 // The game logic lives in @tailwinds/engine (packages/engine/src/reducer.mjs),
 // the single source of truth shared by the solo app and the multiplayer server.
@@ -59,6 +60,7 @@ export function syncEngineWorldState(state) {
   setDemandModel(state?.demandModel);   // idempotent; clears the pair memo only on a change
   setMarketDev(state);                  // the world's market-development table (rival overlay), or none
   setPlayerTurnTimes(state?.turnTimes ?? null);   // this airline's turn times (models/turnTimes.js)
+  setSeasonalFares(state);                         // this airline's seasonal fares (models/seasonalFares.js)
   const stationsOn = fuelStationsOn(state);
   if (getFuelStationsEnabled() !== stationsOn) setFuelStationsEnabled(stationsOn);
   setFuelStationDiscounts(stationsOn ? farmDiscountsOf(state, absoluteWeek(state?.year ?? 1, state?.week ?? 1)) : null);

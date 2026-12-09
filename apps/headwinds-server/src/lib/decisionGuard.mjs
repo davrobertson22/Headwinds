@@ -443,6 +443,31 @@ function guardSetRouteTurn(payload, state) {
   return { routeId, turnMin: v == null ? null : v };
 }
 
+// Seasonal fares (models/seasonalFares.js): percentages are numbers (the
+// reducer steps and clamps them); pair overrides only for this airline's routes.
+const pctOrUndef = (v, what) => {
+  if (v === undefined) return undefined;
+  if (typeof v !== 'number' || !Number.isFinite(v)) throw new GuardError(`The ${what} change is a percentage.`);
+  return v;
+};
+function guardSetSeasonalFares(payload) {
+  const peakPct = pctOrUndef(payload?.peakPct, 'peak');
+  const offPeakPct = pctOrUndef(payload?.offPeakPct, 'off-peak');
+  if (peakPct === undefined && offPeakPct === undefined) throw new GuardError('No seasonal fares.');
+  return { ...(peakPct !== undefined ? { peakPct } : {}), ...(offPeakPct !== undefined ? { offPeakPct } : {}) };
+}
+function guardSetPairSeasonalFares(payload, state) {
+  const ids = payload?.routeIds;
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 5000) throw new GuardError('No routes.');
+  const own = new Set((state?.routes ?? []).map((r) => r?.id));
+  const routeIds = ids.filter((id) => typeof id === 'string' && own.has(id));
+  if (routeIds.length === 0) throw new GuardError('Unknown route.');
+  const s = payload?.setting;
+  if (s == null) return { routeIds, setting: null };
+  if (typeof s !== 'object' || Array.isArray(s)) throw new GuardError('A seasonal fare setting is { peakPct, offPeakPct }.');
+  return { routeIds, setting: { peakPct: pctOrUndef(s.peakPct, 'peak') ?? 0, offPeakPct: pctOrUndef(s.offPeakPct, 'off-peak') ?? 0 } };
+}
+
 // Hub banks: only this airline's designated hubs, each setting cleaned (an
 // unusable one means Automatic). Rejected outside a hub-bank world.
 function guardSetHubBanks(payload, state) {
@@ -972,6 +997,8 @@ export function guardDecision(type, payload, state) {
     case 'SET_ROUTE_HOLDS': return guardSetRouteHolds(payload, state);
     case 'SET_TURN_TIMES': return guardSetTurnTimes(payload);
     case 'SET_ROUTE_TURN': return guardSetRouteTurn(payload, state);
+    case 'SET_SEASONAL_FARES': return guardSetSeasonalFares(payload);
+    case 'SET_PAIR_SEASONAL_FARES': return guardSetPairSeasonalFares(payload, state);
     case 'BUY_FUEL_STAKE':
     case 'BUILD_FUEL_FARM':
     case 'CLOSE_FUEL_FARM':     return guardFarmCode(payload);

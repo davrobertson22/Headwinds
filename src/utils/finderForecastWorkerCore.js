@@ -15,6 +15,7 @@ import { finderForecastContext, forecastCandidate } from '../models/routeFinder.
 import { setDemandModel } from './market.js';
 import { setMarketDev } from '../models/marketDev.js';
 import { setPlayerTurnTimes } from '../models/turnTimes.js';
+import { setSeasonalFares } from '../models/seasonalFares.js';
 
 export function createForecastWorkerCore() {
   let heldId = null;
@@ -34,6 +35,7 @@ export function createForecastWorkerCore() {
       setDemandModel(held.demandModel);
       setMarketDev(held);
       setPlayerTurnTimes(held.turnTimes ?? null);   // this airline's turn times (models/turnTimes.js)
+      setSeasonalFares(held);                       // this airline's seasonal fares (models/seasonalFares.js)
       const ctx = finderForecastContext(msg.ctx);
       const results = (msg.rows ?? []).map((r) => {
         try { return [r.key, forecastCandidate(held, r, ctx)]; }
