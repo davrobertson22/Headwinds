@@ -148,9 +148,17 @@ function SeasonPicker({ value, onChange, currentMonth }) {
 
 // ─── Airport search dropdown ──────────────────────────────────────────────────
 
-function AirportPicker({ label, value, onChange, exclude }) {
+// `filters` (destination picker only, once an origin is chosen) adds the two
+// filters players asked for so they need not leave the planner to check what is
+// already running or what a given aircraft can reach (Dig, Tailwinds Discord,
+// 12/8/26; ported from Tailwinds).
+//   { from, flown: Set<code>, status, setStatus, typeId, setTypeId, typeOptions: [{id,label}], reachOk(code, typeId) }
+function AirportPicker({ label, value, onChange, exclude, filters }) {
   const [query, setQuery] = useState('');
   const [open, setOpen]   = useState(false);
+
+  const fromAirport = filters ? getAirport(filters.from) : null;
+  const filterActive = !!filters && (filters.status !== 'all' || !!filters.typeId);
 
   const filtered = useMemo(() => {
     const q = query.trim().toUpperCase();
@@ -162,8 +170,16 @@ function AirportPicker({ label, value, onChange, exclude }) {
         a.city.toUpperCase().includes(q) ||
         a.name.toUpperCase().includes(q)
       )
-      .slice(0, 12);
-  }, [query, exclude]);
+      .filter(a => {
+        if (!filters) return true;
+        const flown = filters.flown.has(a.code);
+        if (filters.status === 'flying' && !flown) return false;
+        if (filters.status === 'new' && flown) return false;
+        if (filters.typeId && !filters.reachOk(a.code, filters.typeId)) return false;
+        return true;
+      })
+      .slice(0, filterActive ? 60 : 12);
+  }, [query, exclude, filters, filterActive]);
 
   const selected = getAirport(value);
 
@@ -205,6 +221,25 @@ function AirportPicker({ label, value, onChange, exclude }) {
               onClick={e => e.stopPropagation()}
               style={{ width: '100%' }}
             />
+            {filters && (
+              <div onClick={e => e.stopPropagation()}
+                style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
+                {[['all', 'All'], ['new', 'Not flown'], ['flying', `Flying from ${filters.from}`]].map(([id, lbl]) => (
+                  <button key={id} type="button"
+                    className={`btn ${filters.status === id ? 'btn-primary' : 'btn-ghost'}`}
+                    style={{ padding: '3px 9px', fontSize: 11 }}
+                    onClick={() => filters.setStatus(id)}>{lbl}</button>
+                ))}
+                <select className="form-input"
+                  value={filters.typeId}
+                  onChange={e => filters.setTypeId(e.target.value)}
+                  style={{ fontSize: 11, padding: '3px 6px', marginLeft: 'auto', maxWidth: 190 }}
+                  title="Show only airports this aircraft can reach from the origin">
+                  <option value="">Any aircraft</option>
+                  {filters.typeOptions.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+                </select>
+              </div>
+            )}
           </div>
           <div style={{ maxHeight: 240, overflowY: 'auto' }}>
             {filtered.map(a => (
@@ -219,14 +254,22 @@ function AirportPicker({ label, value, onChange, exclude }) {
                 onMouseLeave={e => e.currentTarget.style.background = a.code === value ? 'rgba(56,139,253,0.12)' : 'transparent'}
               >
                 <span style={{ fontWeight: 700, fontSize: 15, width: 36, flexShrink: 0 }}>{a.code}</span>
-                <div>
+                <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 13 }}>{a.city}</div>
                   <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{a.name}</div>
                 </div>
+                {filters && filters.flown.has(a.code) && (
+                  <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--green, #3fb950)', border: '1px solid currentColor', borderRadius: 4, padding: '1px 5px', flexShrink: 0 }}>FLYING</span>
+                )}
+                {fromAirport && (
+                  <span style={{ fontSize: 11, color: 'var(--text-dim)', flexShrink: 0, minWidth: 58, textAlign: 'right' }}>
+                    {Math.round(distanceKm(fromAirport, a)).toLocaleString()} km
+                  </span>
+                )}
               </div>
             ))}
             {filtered.length === 0 && (
-              <div style={{ padding: 16, color: 'var(--text-dim)', fontSize: 13, textAlign: 'center' }}>No airports found</div>
+              <div style={{ padding: 16, color: 'var(--text-dim)', fontSize: 13, textAlign: 'center' }}>{filterActive ? 'No airports match these filters' : 'No airports found'}</div>
             )}
           </div>
         </div>
@@ -656,6 +699,33 @@ export default function RoutePlanner() {
   // Reach (km) the picker credits a type with on this route.
   const reachKmFor = (t) =>
     t ? (reachByType.get(t.id) ?? effectiveRangeKm({ typeId: t.id }, t)) : 0;
+
+  // Destination-picker filters: route status and aircraft compatibility. The
+  // aircraft filter applies the same tests as the type list below: reach,
+  // runway at both ends, and a code-F stand for superjumbos.
+  const [destStatus, setDestStatus] = useState('all');
+  const [destTypeId, setDestTypeId] = useState('');
+  const destFilters = useMemo(() => {
+    if (!originAirport) return null;
+    const flown = new Set();
+    for (const r of state.routes ?? []) {
+      if (r.origin === origin) flown.add(r.destination);
+      else if (r.destination === origin) flown.add(r.origin);
+    }
+    const owned = [...new Set((state.fleet ?? []).filter(a => a.status !== 'retired').map(a => a.typeId))]
+      .map(getAircraftType).filter(t => t && !t.freighter)
+      .sort((x, y) => reachKmFor(y) - reachKmFor(x));
+    const typeOptions = owned.map(t => ({ id: t.id, label: `${t.name} · ${Math.round(reachKmFor(t)).toLocaleString()} km` }));
+    const reachOk = (code, typeId) => {
+      const t = getAircraftType(typeId);
+      const ap = getAirport(code);
+      if (!t || !ap) return false;
+      return reachKmFor(t) >= distanceKm(originAirport, ap)
+        && !runwayShortfall([origin, code], t) && !standShortfall([origin, code], t);
+    };
+    return { from: origin, flown, status: destStatus, setStatus: setDestStatus,
+      typeId: destTypeId, setTypeId: setDestTypeId, typeOptions, reachOk };
+  }, [originAirport, origin, state.routes, state.fleet, reachByType, destStatus, destTypeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Aircraft types that can fly this route: in range, and with enough runway at
   // both ends — ADD_ROUTE's own first restriction test (runwayShortfall ↔
@@ -1241,7 +1311,7 @@ export default function RoutePlanner() {
             disabled={!origin || !dest}
             title="Swap airports"
           >⇄</button>
-          <AirportPicker label="To" value={dest} onChange={c => { setDest(c); setFares({}); }} exclude={origin} />
+          <AirportPicker label="To" value={dest} onChange={c => { setDest(c); setFares({}); }} exclude={origin} filters={destFilters} />
         </div>
       </div>
 
