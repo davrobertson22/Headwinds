@@ -38,7 +38,7 @@ import { pairAppeal, metroPairKeyOf } from '../data/metros.js';
 import { marketDevFor, marketDevActive } from './marketDev.js';
 import { offersJetAgeCapture } from './jetAge.js';
 import { AIRPORTS, getAirport, getAirportScores } from '../data/airports.js';
-import { sameSovereign, sovereignCountry } from '../data/territories.js';
+import { sameSovereign, sovereignCountry, hubCountryAllowed, hubAreaName } from '../data/territories.js';
 import { eventHubDenial } from '../data/eventRules.js';
 import { AIRCRAFT_TYPES, getAircraftType, fuelCostPerKm, aircraftAvailability, aircraftOrderable, typicalSeatsOf, maxSeatsForRange } from '../data/aircraft.js';
 
@@ -2272,11 +2272,15 @@ export function hubUpgradeChecklist(snap, code, targetTier) {
   const apCountry = getAirport(code)?.country ?? null;
   const homeState = sovereignCountry(homeCountry);
   const apState   = sovereignCountry(apCountry);
+  //
+  // The one exception is the EU single aviation market: an airline based in
+  // any EU state may hub anywhere in the EU (data/territories.js), and an EU
+  // focus city outside its home state is not capped as "foreign".
   if (targetTier >= 1 && homeCountry) {
-    const ok = sameSovereign(apCountry, homeCountry);
-    add('country', `Hub must be in ${homeState}`, apState ?? '—', homeState, ok);
+    const ok = hubCountryAllowed(apCountry, homeCountry);
+    add('country', `Hub must be in ${hubAreaName(homeCountry)}`, apState ?? '—', homeState, ok);
   }
-  if (targetTier === 0 && homeCountry && apCountry && !sameSovereign(apCountry, homeCountry)) {
+  if (targetTier === 0 && homeCountry && apCountry && !hubCountryAllowed(apCountry, homeCountry)) {
     // The cap is per foreign STATE too: Guadeloupe and Martinique are one
     // country's worth of focus city, not two.
     const taken = Object.entries(hubs).some(([c, h]) =>

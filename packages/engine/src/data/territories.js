@@ -90,3 +90,44 @@ export function sameSovereign(a, b) {
   if (!a || !b) return false;
   return sovereignCountry(a) === sovereignCountry(b);
 }
+
+// ─── The EU single aviation market ───────────────────────────────────────────
+//
+// Under the EU's third aviation package an EU-licensed carrier may base
+// aircraft and run a hub anywhere in the Union (Ryanair at Bergamo, easyJet
+// Europe at Vienna, Wizz Air at Rome), so for HUB rules the whole EU counts
+// as home. Nowhere else in the world has this: a US or Canadian airline still
+// hubs only on its own soil. Only hub eligibility reads this — registrations
+// and the domestic/international split stay per country.
+//
+// Raw airport codes, not sovereignCountry(): the outermost regions are EU
+// territory (Guadeloupe, Réunion, Åland…) while other dependencies of EU
+// states (Greenland, the Faroes, French Polynesia, Bonaire) are not.
+
+export const EU_MEMBERS = new Set([
+  'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU',
+  'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE',
+]);
+
+/** Territories with their own ISO code that are nonetheless inside the EU. */
+const EU_TERRITORIES = new Set(['GP', 'MQ', 'GF', 'RE', 'YT', 'MF', 'AX']);
+
+/** True when an airport country code is EU soil. */
+export function inEU(code) {
+  return !!code && (EU_MEMBERS.has(code) || EU_TERRITORIES.has(code));
+}
+
+/**
+ * May an airline based in `homeCountry` run a full hub at an airport in
+ * `airportCountry`? Same sovereign state anywhere in the world, or any two
+ * EU countries.
+ */
+export function hubCountryAllowed(airportCountry, homeCountry) {
+  if (sameSovereign(airportCountry, homeCountry)) return true;
+  return inEU(airportCountry) && inEU(homeCountry);
+}
+
+/** How to name the area a home country may hub in: "the EU", or the state. */
+export function hubAreaName(homeCountry) {
+  return inEU(homeCountry) ? 'the EU' : sovereignCountry(homeCountry);
+}

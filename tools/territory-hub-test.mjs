@@ -15,7 +15,7 @@
 //   node tools/territory-hub-test.mjs
 
 import assert from 'node:assert/strict';
-import { sovereignCountry, sameSovereign, SOVEREIGN_OF } from '../packages/engine/src/data/territories.js';
+import { sovereignCountry, sameSovereign, SOVEREIGN_OF, hubCountryAllowed, inEU } from '../packages/engine/src/data/territories.js';
 import { hubUpgradeChecklist, intlDestinationsFrom } from '../packages/engine/src/models/demand.js';
 import { getAirport } from '../packages/engine/src/data/airports.js';
 import { gameReducer, freshState } from '../packages/engine/src/reducer.mjs';
@@ -110,6 +110,43 @@ test('intl destinations are counted against the sovereign state', () => {
   assert.equal(intlDestinationsFrom(routes, 'SJU'), 0, 'SJU–MIA is a domestic US flight');
   const intl = [{ origin: 'SJU', destination: 'LHR', stops: ['SJU', 'LHR'], weeklyFrequency: 7 }];
   assert.equal(intlDestinationsFrom(intl, 'SJU'), 1);
+});
+
+console.log('\n── The EU single aviation market ────────────────────────');
+
+test('an EU airline may hub in another EU state', () => {
+  const de = usSnap({ homeCountry: 'DE', gates: { MAD: 12, WAW: 12, CDG: 12 } });
+  for (const code of ['MAD', 'WAW', 'CDG']) {
+    assert.equal(countryCheck(de, code, 1).met, true, `a German airline was refused a hub at ${code}`);
+  }
+});
+
+test('an EU airline is still refused outside the EU', () => {
+  const de = usSnap({ homeCountry: 'DE', gates: { LHR: 12, ZRH: 12, JFK: 12 } });
+  for (const code of ['LHR', 'ZRH', 'JFK']) {
+    assert.equal(countryCheck(de, code, 1).met, false, `${code} is not EU soil`);
+  }
+});
+
+test('nowhere else gets the exception', () => {
+  assert.equal(countryCheck(usSnap(), 'YYZ', 1).met, false);
+  assert.equal(countryCheck(usSnap({ homeCountry: 'GB' }), 'CDG', 1).met, false);
+  assert.equal(countryCheck(usSnap({ homeCountry: 'CH' }), 'MUC', 1).met, false);
+});
+
+test('an EU focus city in another EU state is not capped as foreign', () => {
+  const snap = usSnap({ homeCountry: 'DE', hubs: { BCN: { tier: 0 } }, gates: { MAD: 12, BCN: 12 } });
+  const cap = hubUpgradeChecklist(snap, 'MAD', 0).checks.find(c => c.id === 'foreignCap');
+  assert.equal(cap, undefined);
+});
+
+test('EU membership follows the territory, not its sovereign', () => {
+  assert.equal(hubCountryAllowed('GP', 'DE'), true,  'Guadeloupe is an EU outermost region');
+  assert.equal(hubCountryAllowed('AX', 'SE'), true,  'Åland is in the EU');
+  assert.equal(hubCountryAllowed('GL', 'DE'), false, 'Greenland left the EEC');
+  assert.equal(hubCountryAllowed('PF', 'DE'), false, 'French Polynesia is not EU');
+  assert.equal(hubCountryAllowed('GL', 'DK'), true,  'but Greenland is still Danish soil');
+  assert.equal(inEU(null), false);
 });
 
 console.log('\n── Registrations ────────────────────────────────────────');
