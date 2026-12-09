@@ -3,7 +3,7 @@ import { useConfirm } from './ConfirmModal.jsx';
 import { useMemo, useState } from 'react';
 import { useGame } from '../store/GameContext.jsx';
 import { getAirport } from '../data/airports.js';
-import { hubCountryAllowed, hubAreaName, inEU } from '../data/territories.js';
+import { hubCountryAllowed, hubAreaName, aviationBloc } from '../data/territories.js';
 import AirportLink from './AirportLink.jsx';
 import FuelBasisChip from './FuelBasisChip.jsx';
 import { formatMoney } from '../utils/simulation.js';
@@ -334,7 +334,7 @@ function HubCard({ code, hubData, gateCount, routeCount, slotCount, snap, lastRe
         </div>
       ) : tier === 0 && isForeign ? (
         <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-          <Glyph e="🔒" /> Full hubs are restricted to {hubAreaName(snap.homeCountry)} — this focus city cannot be upgraded.
+          <Glyph e="🔒" /> Full hubs are restricted to {hubAreaName(snap.homeCountry)}: this focus city cannot be upgraded.
         </div>
       ) : (
         <div>
@@ -518,8 +518,8 @@ export default function HubManagement() {
           <strong style={{ color: 'var(--text)' }}> Hubs</strong> ({HUB_MIN_GATES}+ gates) capture far more feed but cost real capex, take weeks to build, and demand a network to match — 20 routes for a Major Hub, 50 for an International Gateway.
           Watch congestion: each gate handles a set number of weekly departures before connections suffer.
           {homeCountry && (
-            <span> <Glyph e="🔒" /> {inEU(homeCountry)
-              ? <>Full hubs may be built anywhere in <strong style={{ color: 'var(--text)' }}>the EU</strong> (single aviation market).</>
+            <span> <Glyph e="🔒" /> {aviationBloc(homeCountry)
+              ? <>Full hubs may be built anywhere in <strong style={{ color: 'var(--text)' }}>{hubAreaName(homeCountry)}</strong>, a single aviation market.</>
               : <>Full hubs may only be built in your home country (<strong style={{ color: 'var(--text)' }}>{hubAreaName(homeCountry)}</strong>), territories included.</>}</span>
           )}
         </div>

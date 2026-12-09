@@ -15,7 +15,7 @@
 //   node tools/territory-hub-test.mjs
 
 import assert from 'node:assert/strict';
-import { sovereignCountry, sameSovereign, SOVEREIGN_OF, hubCountryAllowed, inEU } from '../packages/engine/src/data/territories.js';
+import { sovereignCountry, sameSovereign, SOVEREIGN_OF, hubCountryAllowed, inEU, aviationBloc } from '../packages/engine/src/data/territories.js';
 import { hubUpgradeChecklist, intlDestinationsFrom } from '../packages/engine/src/models/demand.js';
 import { getAirport } from '../packages/engine/src/data/airports.js';
 import { gameReducer, freshState } from '../packages/engine/src/reducer.mjs';
@@ -121,9 +121,9 @@ test('an EU airline may hub in another EU state', () => {
   }
 });
 
-test('an EU airline is still refused outside the EU', () => {
-  const de = usSnap({ homeCountry: 'DE', gates: { LHR: 12, ZRH: 12, JFK: 12 } });
-  for (const code of ['LHR', 'ZRH', 'JFK']) {
+test('a European airline is still refused outside its market', () => {
+  const de = usSnap({ homeCountry: 'DE', gates: { LHR: 12, IST: 12, JFK: 12, SYD: 12 } });
+  for (const code of ['LHR', 'IST', 'JFK', 'SYD']) {
     assert.equal(countryCheck(de, code, 1).met, false, `${code} is not EU soil`);
   }
 });
@@ -131,7 +131,6 @@ test('an EU airline is still refused outside the EU', () => {
 test('nowhere else gets the exception', () => {
   assert.equal(countryCheck(usSnap(), 'YYZ', 1).met, false);
   assert.equal(countryCheck(usSnap({ homeCountry: 'GB' }), 'CDG', 1).met, false);
-  assert.equal(countryCheck(usSnap({ homeCountry: 'CH' }), 'MUC', 1).met, false);
 });
 
 test('an EU focus city in another EU state is not capped as foreign', () => {
@@ -147,6 +146,29 @@ test('EU membership follows the territory, not its sovereign', () => {
   assert.equal(hubCountryAllowed('PF', 'DE'), false, 'French Polynesia is not EU');
   assert.equal(hubCountryAllowed('GL', 'DK'), true,  'but Greenland is still Danish soil');
   assert.equal(inEU(null), false);
+});
+
+test('Norway, Iceland and Switzerland are in Europe\'s market both ways', () => {
+  assert.equal(hubCountryAllowed('NO', 'DE'), true);
+  assert.equal(hubCountryAllowed('DE', 'NO'), true);
+  assert.equal(hubCountryAllowed('IS', 'FR'), true);
+  assert.equal(hubCountryAllowed('CH', 'IT'), true);
+  assert.equal(hubCountryAllowed('ES', 'CH'), true);
+  assert.equal(hubCountryAllowed('SJ', 'DE'), false, 'Svalbard is outside the EEA');
+  assert.equal(hubCountryAllowed('GB', 'NO'), false, 'the UK left');
+});
+
+test('Australia and New Zealand form a market of their own', () => {
+  const au = usSnap({ homeCountry: 'AU', gates: { AKL: 12, CHC: 12, NAN: 12, SIN: 12 } });
+  assert.equal(countryCheck(au, 'AKL', 1).met, true, 'an Australian airline was refused a hub at Auckland');
+  if (getAirport('CHC')) assert.equal(countryCheck(au, 'CHC', 1).met, true);
+  for (const code of ['NAN', 'SIN']) {
+    if (getAirport(code)) assert.equal(countryCheck(au, code, 1).met, false, `${code} is outside the market`);
+  }
+  assert.equal(hubCountryAllowed('AU', 'NZ'), true);
+  assert.equal(hubCountryAllowed('NF', 'NZ'), true, 'Norfolk Island is Australian soil');
+  assert.equal(hubCountryAllowed('NZ', 'DE'), false, 'blocs do not mix');
+  assert.equal(aviationBloc('US'), null);
 });
 
 console.log('\n── Registrations ────────────────────────────────────────');

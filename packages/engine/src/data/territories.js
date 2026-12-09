@@ -91,43 +91,76 @@ export function sameSovereign(a, b) {
   return sovereignCountry(a) === sovereignCountry(b);
 }
 
-// ─── The EU single aviation market ───────────────────────────────────────────
+// ─── Single aviation markets ─────────────────────────────────────────────────
 //
-// Under the EU's third aviation package an EU-licensed carrier may base
-// aircraft and run a hub anywhere in the Union (Ryanair at Bergamo, easyJet
-// Europe at Vienna, Wizz Air at Rome), so for HUB rules the whole EU counts
-// as home. Nowhere else in the world has this: a US or Canadian airline still
-// hubs only on its own soil. Only hub eligibility reads this — registrations
-// and the domestic/international split stay per country.
+// A few blocs let an airline from one member base aircraft and run a hub in
+// another, and for HUB rules the whole bloc counts as home:
 //
-// Raw airport codes, not sovereignCountry(): the outermost regions are EU
-// territory (Guadeloupe, Réunion, Åland…) while other dependencies of EU
-// states (Greenland, the Faroes, French Polynesia, Bonaire) are not.
+//  • Europe: the EU's single aviation market (Ryanair at Bergamo, easyJet
+//    Europe at Vienna, Wizz Air at Rome), which Norway, Iceland and
+//    Liechtenstein join through the EEA and Switzerland through its air
+//    transport agreement with the EU. The UK left with Brexit.
+//  • Australia–New Zealand: the trans-Tasman Single Aviation Market, under
+//    which carriers of either country may fly domestic services in the other.
+//
+// Nowhere else does this. ASEAN, SAATM and the rest open routes between
+// members but never let a foreign carrier base aircraft. Only hub eligibility
+// reads this: registrations and the domestic/international split stay per
+// country.
+//
+// Europe is read on raw airport codes, not sovereignCountry(): the outermost
+// regions are EU territory (Guadeloupe, Réunion, Åland…) while other
+// dependencies of member states (Greenland, the Faroes, French Polynesia,
+// Bonaire, Svalbard) are not. Australia's external territories are Australian
+// soil and count through sovereignCountry().
 
 export const EU_MEMBERS = new Set([
   'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU',
   'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE',
 ]);
 
+/** Outside the EU but inside its aviation market: the EEA states and Switzerland. */
+const EUROPE_ASSOCIATES = new Set(['NO', 'IS', 'LI', 'CH']);
+
 /** Territories with their own ISO code that are nonetheless inside the EU. */
 const EU_TERRITORIES = new Set(['GP', 'MQ', 'GF', 'RE', 'YT', 'MF', 'AX']);
 
-/** True when an airport country code is EU soil. */
+const ANZ = new Set(['AU', 'NZ']);
+
+/** True when an airport country code is EU soil (members and outermost regions). */
 export function inEU(code) {
   return !!code && (EU_MEMBERS.has(code) || EU_TERRITORIES.has(code));
 }
 
 /**
+ * The single aviation market a country code belongs to — 'EUROPE', 'ANZ' —
+ * or null.
+ */
+export function aviationBloc(code) {
+  if (!code) return null;
+  if (inEU(code) || EUROPE_ASSOCIATES.has(code)) return 'EUROPE';
+  if (ANZ.has(sovereignCountry(code))) return 'ANZ';
+  return null;
+}
+
+const BLOC_NAMES = {
+  EUROPE: "Europe's single aviation market",
+  ANZ: 'Australia and New Zealand',
+};
+
+/**
  * May an airline based in `homeCountry` run a full hub at an airport in
- * `airportCountry`? Same sovereign state anywhere in the world, or any two
- * EU countries.
+ * `airportCountry`? Same sovereign state anywhere in the world, or two
+ * members of the same single aviation market.
  */
 export function hubCountryAllowed(airportCountry, homeCountry) {
   if (sameSovereign(airportCountry, homeCountry)) return true;
-  return inEU(airportCountry) && inEU(homeCountry);
+  const bloc = aviationBloc(homeCountry);
+  return !!bloc && aviationBloc(airportCountry) === bloc;
 }
 
-/** How to name the area a home country may hub in: "the EU", or the state. */
+/** How to name the area a home country may hub in: its bloc, or the state. */
 export function hubAreaName(homeCountry) {
-  return inEU(homeCountry) ? 'the EU' : sovereignCountry(homeCountry);
+  const bloc = aviationBloc(homeCountry);
+  return bloc ? BLOC_NAMES[bloc] : sovereignCountry(homeCountry);
 }

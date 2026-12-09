@@ -311,7 +311,7 @@ const WIKI = [
         'Enables own-metal connections at a reduced level plus small cost savings.',
         'Allowed **anywhere**: but only one per country outside your home country, and foreign focus cities can never become full hubs.',
         'At home, a focus city with 10 gates can be **promoted to a full hub**.',
-        '**EU airlines** treat the whole EU as home, as the single aviation market allows: a German airline may hub in Madrid or Warsaw, with no foreign cap on EU focus cities. Nowhere else works this way.',
+        '**Single aviation markets** count as home. A European airline (EU, Norway, Iceland or Switzerland) may hub anywhere in that market, so a German airline can hub in Madrid or Oslo, and an Australian airline may hub in New Zealand and vice versa. Focus cities inside your market are not capped as foreign. The UK is outside Europe\'s market, and nowhere else works this way.',
       ] },
       { h: 'Hub tiers' },
       { ul: [

@@ -2273,9 +2273,9 @@ export function hubUpgradeChecklist(snap, code, targetTier) {
   const homeState = sovereignCountry(homeCountry);
   const apState   = sovereignCountry(apCountry);
   //
-  // The one exception is the EU single aviation market: an airline based in
-  // any EU state may hub anywhere in the EU (data/territories.js), and an EU
-  // focus city outside its home state is not capped as "foreign".
+  // The exception is a single aviation market (Europe, Australia–New Zealand):
+  // an airline may hub anywhere in its bloc (data/territories.js), and a focus
+  // city elsewhere in the bloc is not capped as "foreign".
   if (targetTier >= 1 && homeCountry) {
     const ok = hubCountryAllowed(apCountry, homeCountry);
     add('country', `Hub must be in ${hubAreaName(homeCountry)}`, apState ?? '—', homeState, ok);
