@@ -2371,9 +2371,12 @@ export const AIRPORT_GATEWAY_SCORES = {
   MCT: 0.40,  // Muscat: Oman Air's hub
   BAH: 0.40,  // Bahrain: Gulf Air's hub
   JFK: 0.40,  // New York: global gateway, mostly local traffic
+  EWR: 0.40,  // Newark: United's New York hub, solid connecting share
+  SFO: 0.40,  // San Francisco: United's transpacific hub
   JED: 0.35,  // Jeddah: Saudia's hub, pilgrim traffic is mostly O&D
   LAX: 0.35,  // LA: large but terminal-fragmented, mostly local
   SYD: 0.30,  // Sydney: Qantas' international gateway, mostly local traffic
+  SEA: 0.30,  // Seattle: Alaska and Delta's Asia gateway, mostly local traffic
   MEL: 0.25,  // Melbourne: mostly local traffic, some domestic-to-international transfer
   // All others: 0.20 (default)
 };
