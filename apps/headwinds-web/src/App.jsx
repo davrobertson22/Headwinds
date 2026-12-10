@@ -368,7 +368,7 @@ function TakeoverPanel({ world, token, needsCode, onTakenOver }) {
       <h3>Or take over an inactive airline</h3>
       <p className="muted small">
         These owners haven't opened the world in {list?.days ?? 20} days or more. You get the company
-        as it stands — hub, fleet, routes, cash and debt. You can rename it and change its logo and
+        as it stands — hub, fleet, routes, cash and debt, profitable or not. You can rename it and change its logo and
         tail in Branding once you're in.
       </p>
       {needsCode && locked && (
@@ -381,7 +381,25 @@ function TakeoverPanel({ world, token, needsCode, onTakenOver }) {
         <div key={a.id} className="row wrap" style={{ alignItems: 'center', gap: 12, marginTop: 8 }}>
           <strong>{a.name}</strong>
           <span className="muted small">
-            {a.hub}{a.fleetSize != null ? ` · ${a.fleetSize} aircraft` : ''} · quiet {a.daysIdle} days
+            {a.hub}{a.fleetSize != null ? ` · ${a.fleetSize} aircraft` : ''}
+            {a.rank != null ? ` · #${a.rank} of ${a.of}` : ''} · quiet {a.daysIdle} days
+          </span>
+          <span className="small">
+            {a.cash != null && <>Cash {fmtMoney(a.cash)}</>}
+            {a.weeklyProfit != null && (
+              <> · Last week{' '}
+                <span style={{ color: a.weeklyProfit < 0 ? 'var(--red, #f85149)' : 'var(--green, #3fb950)' }}>
+                  {a.weeklyProfit < 0 ? '−' : '+'}{fmtMoney(Math.abs(a.weeklyProfit))}
+                </span>
+              </>
+            )}
+            {a.netAssets != null && (
+              <> · Net assets{' '}
+                <span style={a.netAssets < 0 ? { color: 'var(--red, #f85149)' } : undefined}>
+                  {a.netAssets < 0 ? '−' : ''}{fmtMoney(Math.abs(a.netAssets))}
+                </span>
+              </>
+            )}
           </span>
           <button className="btn small" type="button" disabled={busyId != null} onClick={() => take(a)}>
             {busyId === a.id ? 'Taking over…' : 'Take over'}

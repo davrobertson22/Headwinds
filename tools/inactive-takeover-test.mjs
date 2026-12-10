@@ -129,6 +129,20 @@ if (svc) {
     assert.equal(shouldTouchActivity(ago(ACTIVITY_TOUCH_MS), NOW), true);
   });
 
+  await test('list shows cash, last week\'s profit, net assets and current rank', async () => {
+    const rich = { ...busy, id: 'a-rich', rankScore: 900n, netAssets: 5_000_000n };
+    const sleepy = { ...idle, cash: 1_250_000n, weeklyProfit: -40_000n, netAssets: -300_000n, fleetSize: 12, rankScore: 100n };
+    const fresh = { ...busy, id: 'a-fresh', accountId: 'fresh', rankScore: null };
+    const p = fakePrisma({ airlines: [sleepy, rich, fresh] });
+    const [a] = await listClaimable(p, world, { now: NOW });
+    assert.equal(a.cash, 1_250_000);
+    assert.equal(a.weeklyProfit, -40_000);
+    assert.equal(a.netAssets, -300_000);
+    assert.equal(a.fleetSize, 12);
+    assert.equal(a.rank, 2, 'behind the higher score, ahead of the airline with no score yet');
+    assert.equal(a.of, 3);
+  });
+
   await test('list shows idle human airlines only', async () => {
     const p = fakePrisma({ airlines: [idle, busy, bot, dead] });
     const list = await listClaimable(p, world, { now: NOW });

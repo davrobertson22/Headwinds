@@ -93,7 +93,14 @@ async function claimProblem(prisma, { account, world, joinCode }) {
   return null;
 }
 
-/** Airlines in this world a newcomer could take over right now, longest-idle first. */
+/**
+ * Airlines in this world a newcomer could take over right now, longest-idle
+ * first, with what a buyer needs to judge them: a takeover hands over the
+ * debt and the losses along with the fleet, so cash, last week's profit, net
+ * assets and the current standing are shown up front. All are the live-stat
+ * columns the tick writes every week (lib/liveStats.mjs), so this reads no
+ * state blob.
+ */
 export async function listClaimable(prisma, world, { now = new Date() } = {}) {
   if (world?.status !== 'RUNNING') return [];
   const rows = await prisma.airline.findMany({
@@ -103,16 +110,47 @@ export async function listClaimable(prisma, world, { now = new Date() } = {}) {
       lastActiveAt: { lte: takeoverCutoff(now) },
       account: { NOT: AI_ACCOUNT_WHERE },
     },
-    select: { id: true, name: true, hub: true, status: true, lastActiveAt: true, fleetSize: true, rankScore: true, cash: true },
+    select: {
+      id: true, name: true, hub: true, status: true, lastActiveAt: true,
+      fleetSize: true, rankScore: true, cash: true, weeklyProfit: true, netAssets: true,
+    },
     orderBy: { lastActiveAt: 'asc' },
     take: 50,
   });
-  return rows.filter((a) => isClaimable(a, now)).map((a) => ({
+  const claimable = rows.filter((a) => isClaimable(a, now));
+  if (!claimable.length) return [];
+
+  // Standing among every airline still flying, ranked the way the standings
+  // table ranks them (rankScore, then net assets). Airlines with no score yet
+  // (not ticked since joining) sort last.
+  const field = await prisma.airline.findMany({
+    where: { worldId: world.id, status: 'ACTIVE' },
+    select: { id: true, rankScore: true, netAssets: true },
+  });
+  const big = (v) => (v == null ? null : BigInt(v));
+  field.sort((x, y) => {
+    const xs = big(x.rankScore), ys = big(y.rankScore);
+    if (xs !== ys) {
+      if (xs == null) return 1;
+      if (ys == null) return -1;
+      return ys > xs ? 1 : -1;
+    }
+    const xn = big(x.netAssets) ?? 0n, yn = big(y.netAssets) ?? 0n;
+    return yn > xn ? 1 : yn < xn ? -1 : 0;
+  });
+  const rankOf = new Map(field.map((a, i) => [a.id, i + 1]));
+  const num = (v) => (v == null ? null : Number(v));
+
+  return claimable.map((a) => ({
     id: a.id,
     name: a.name,
     hub: a.hub,
     fleetSize: a.fleetSize ?? null,
-    cash: a.cash != null ? Number(a.cash) : null,
+    cash: num(a.cash),
+    weeklyProfit: num(a.weeklyProfit),
+    netAssets: num(a.netAssets),
+    rank: rankOf.get(a.id) ?? null,
+    of: field.length,
     daysIdle: daysIdle(a, now),
   }));
 }
