@@ -98,7 +98,12 @@
     .wordmark { font-weight: 700; font-size: 1.12rem; letter-spacing: 2.5px; color: var(--teal); }
     .wordmark .tag { color: var(--faint); font-weight: 500; letter-spacing: 0; font-family: 'IBM Plex Sans', sans-serif; font-size: 0.85rem; white-space: nowrap; }
     @media (max-width: 480px) { .brandlink .wordmark { display: none; } }
-    nav.site a.link { color: var(--muted); text-decoration: none; font-size: 0.95rem; font-weight: 500; }
+    nav.site a.link { color: var(--muted); text-decoration: none; font-size: 0.95rem; font-weight: 500; white-space: nowrap; }
+    .brandlink, nav.site .btn { flex-shrink: 0; white-space: nowrap; }
+    /* Tablet widths: the less-used links step out before anything wraps
+       ("How to Play" broke over three lines at 768px, Dec 2026). */
+    @media (max-width: 1080px) { nav.site a.link-more { display: none; } nav.site { gap: 18px; } }
+    @media (max-width: 900px) { nav.site a.link-less { display: none; } .brandlink .wordmark { display: none; } }
     nav.site a.link:hover { color: var(--teal-bright); }
     .btn { display: inline-block; background: var(--teal); color: #04211d; font-weight: 700; text-decoration: none; border-radius: 8px; padding: 9px 20px; font-size: 0.98rem; }
     .btn:hover { background: var(--teal-bright); }
@@ -202,13 +207,13 @@
         <span class="wordmark"><span class="tag">· multiplayer</span></span>
       </a>
       <a class="link" href="/how-to-play.html">How to Play</a>
-      <a class="link" href="/strategy.html">Strategy</a>
-      <a class="link" href="/aircraft.html">Aircraft</a>
+      <a class="link link-less" href="/strategy.html">Strategy</a>
+      <a class="link link-more" href="/aircraft.html">Aircraft</a>
       <a class="link" href="/devlog.html">Devlog</a>
-      <a class="link" href="/faq.html">FAQ</a>
-      <a class="link" href="/rules.html">Rules</a>
+      <a class="link link-less" href="/faq.html">FAQ</a>
+      <a class="link link-more" href="/rules.html">Rules</a>
       <a class="link" href="/worlds">Worlds</a>
-      <a class="link" href="/support.html">Support</a>
+      <a class="link link-more" href="/support.html">Support</a>
       <a class="btn" href="/play">Play now</a>
     </nav></div>
   </header>
@@ -453,8 +458,7 @@
         <a href="/terms.html">Terms</a>
         <span style="margin-left:auto;">© Headwinds — multiplayer, free in your browser. Solo game: <a href="https://www.tailwindsairlinegame.com" target="_blank" rel="noopener noreferrer">Tailwinds</a>.</span>
       </div>
-      <p class="footnote">Headwinds is the multiplayer companion to Tailwinds, built on the same simulation engine. AI was used in the development of this game: core mechanics were designed by humans, while much of the coding and scaling of designs was done with LLMs.
-      Plane in the Headwinds app icon by <a href="https://game-icons.net/1x1/delapouite/airplane-departure.html" rel="noreferrer">Delapouite</a> (game-icons.net), <a href="https://creativecommons.org/licenses/by/3.0/" rel="noreferrer">CC BY 3.0</a>.<br />
+      <p class="footnote">Headwinds is the multiplayer companion to Tailwinds, built on the same simulation engine. AI was used in the development of this game: core mechanics were designed by humans, while much of the coding and scaling of designs was done with LLMs.<br />
       Logo Designs and UI Design support by Frederik B.</p>
     </div>
   </footer>

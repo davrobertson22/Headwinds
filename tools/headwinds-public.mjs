@@ -394,10 +394,12 @@ function injectGuideLinks(html) {
 function injectBrandLogo(html) {
   let s = html;
   // 1. Restyle the brand link: horizontal lockup, mark sized to the wordmark,
-  //    wordmark in Headwinds teal.
+  //    wordmark in Headwinds teal. Links stay on one line; on tablets and
+  //    phones the less-used ones step out of the bar (all are in the footer)
+  //    instead of the nav wrapping onto a second line (Dec 2026).
   s = s.replace(
     'nav.site .brand { font-family:\'Space Grotesk\',sans-serif; font-weight:700; font-size:1.15rem; color:var(--text); text-decoration:none; margin-right:auto; }',
-    'nav.site .brand { display:inline-flex; align-items:center; gap:9px; font-family:\'Space Grotesk\',sans-serif; font-weight:700; font-size:1.15rem; letter-spacing:0.5px; color:#38c9b4; text-decoration:none; margin-right:auto; }\n    nav.site .brand img { height:28px; width:auto; display:block; }',
+    'nav.site .brand { display:inline-flex; align-items:center; gap:9px; font-family:\'Space Grotesk\',sans-serif; font-weight:700; font-size:1.15rem; letter-spacing:0.5px; color:#38c9b4; text-decoration:none; margin-right:auto; }\n    nav.site .brand img { height:28px; width:auto; display:block; }\n    nav.site a.link { white-space:nowrap; }\n    @media (max-width: 860px) { nav.site a.link[href="/aircraft.html"], nav.site a.link[href="/glossary.html"], nav.site a.link[href="/rules.html"] { display:none; } }\n    @media (max-width: 640px) { nav.site a.link[href="/strategy.html"], nav.site a.link[href="/faq.html"], nav.site a.link[href="/support.html"] { display:none; } }\n    @media (max-width: 440px) { nav.site a.link[href="/worlds"] { display:none; } nav.site { gap:16px; } }',
   );
   // 2. The Headwinds logo (wordmark with its wind swirls; Frederik B., Dec 2026)
   //    in place of the text. It names the link itself (alt="Headwinds").
