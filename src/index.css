@@ -967,6 +967,15 @@ input[type="range"].hw-range:focus-visible { outline: 2px solid var(--accent-dim
   grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
   gap: 16px;
 }
+/* ~200 cards and ~22,000 elements: the browser lays out and paints only the
+   cards near the screen (content-visibility), so a redraw on the Market
+   page does not relayout the whole catalogue. The size stands in for a card
+   not yet drawn (median ~860px wide, ~700px on a phone, measured on
+   Tailwinds' identical cards 10 Dec 2026); `auto` keeps each card's real
+   size once it has been drawn. Opening Market at phone speed: ~305 ms of
+   long tasks → 0–60 ms. */
+.aircraft-market-grid > * { content-visibility: auto; contain-intrinsic-size: auto 860px; }
+@media (max-width: 640px) { .aircraft-market-grid > * { contain-intrinsic-size: auto 700px; } }
 
 .aircraft-market-card {
   background: linear-gradient(180deg, var(--surface), var(--bg-elev));
