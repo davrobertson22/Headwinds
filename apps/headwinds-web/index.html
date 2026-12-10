@@ -94,9 +94,10 @@
     header.site { border-bottom: 1px solid var(--line); position: sticky; top: 0; background: rgba(11, 14, 19, 0.86); backdrop-filter: blur(8px); z-index: 10; }
     nav.site { display: flex; align-items: center; gap: 22px; padding: 14px 0; }
     .brandlink { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; margin-right: auto; }
-    .brandlink img { height: 26px; width: auto; }
+    .brandlink img { height: 30px; width: auto; display: block; }
     .wordmark { font-weight: 700; font-size: 1.12rem; letter-spacing: 2.5px; color: var(--teal); }
-    .wordmark .tag { color: var(--faint); font-weight: 500; letter-spacing: 0; font-family: 'IBM Plex Sans', sans-serif; font-size: 0.85rem; }
+    .wordmark .tag { color: var(--faint); font-weight: 500; letter-spacing: 0; font-family: 'IBM Plex Sans', sans-serif; font-size: 0.85rem; white-space: nowrap; }
+    @media (max-width: 480px) { .brandlink .wordmark { display: none; } }
     nav.site a.link { color: var(--muted); text-decoration: none; font-size: 0.95rem; font-weight: 500; }
     nav.site a.link:hover { color: var(--teal-bright); }
     .btn { display: inline-block; background: var(--teal); color: #04211d; font-weight: 700; text-decoration: none; border-radius: 8px; padding: 9px 20px; font-size: 0.98rem; }
@@ -197,8 +198,8 @@
   <header class="site">
     <div class="wrap"><nav class="site">
       <a class="brandlink" href="/">
-        <img src="/headwinds-mark-color.png" alt="" width="46" height="26" />
-        <span class="wordmark">HEADWINDS <span class="tag">· multiplayer</span></span>
+        <img src="/headwinds-wordmark.svg" alt="Headwinds" width="159" height="30" />
+        <span class="wordmark"><span class="tag">· multiplayer</span></span>
       </a>
       <a class="link" href="/how-to-play.html">How to Play</a>
       <a class="link" href="/strategy.html">Strategy</a>
@@ -409,12 +410,12 @@
       <div class="wrap">
         <div class="duo">
           <div class="card">
-            <img class="card-logo" src="/headwinds-logo-color-t.png" alt="Headwinds" />
+            <img class="card-logo" src="/headwinds-wordmark.svg" alt="Headwinds" width="233" height="44" style="height:44px;" />
             <p style="margin-bottom:14px;"><b style="color:var(--soft)">Multiplayer.</b> Persistent shared worlds where every competitor is a real player. Server-run clock, alliances, diplomacy, seasons that end with a winner.</p>
             <a class="btn" href="/play">Play Headwinds →</a>
           </div>
           <div class="card">
-            <img class="card-logo" src="/tailwinds-logo-color-t.png" alt="Tailwinds" />
+            <img class="card-logo" src="/tailwinds-wordmark.svg" alt="Tailwinds" width="170" height="66" />
             <p style="margin-bottom:14px;"><b style="color:var(--soft)">Solo.</b> The original single-player game the Headwinds engine comes from. Your own world, your own pace, AI competitors — no account needed.</p>
             <a class="btn ghost" href="https://www.tailwindsairlinegame.com" target="_blank" rel="noopener noreferrer" style="border-color:#c79a4b;color:#d3ad63;">Play Tailwinds ↗</a>
           </div>
@@ -453,7 +454,8 @@
         <span style="margin-left:auto;">© Headwinds — multiplayer, free in your browser. Solo game: <a href="https://www.tailwindsairlinegame.com" target="_blank" rel="noopener noreferrer">Tailwinds</a>.</span>
       </div>
       <p class="footnote">Headwinds is the multiplayer companion to Tailwinds, built on the same simulation engine. AI was used in the development of this game: core mechanics were designed by humans, while much of the coding and scaling of designs was done with LLMs.
-      Plane in the Headwinds logo by <a href="https://game-icons.net/1x1/delapouite/airplane-departure.html" rel="noreferrer">Delapouite</a> (game-icons.net), <a href="https://creativecommons.org/licenses/by/3.0/" rel="noreferrer">CC BY 3.0</a>.</p>
+      Plane in the Headwinds app icon by <a href="https://game-icons.net/1x1/delapouite/airplane-departure.html" rel="noreferrer">Delapouite</a> (game-icons.net), <a href="https://creativecommons.org/licenses/by/3.0/" rel="noreferrer">CC BY 3.0</a>.<br />
+      Logo Designs and UI Design support by Frederik B.</p>
     </div>
   </footer>
 </body>

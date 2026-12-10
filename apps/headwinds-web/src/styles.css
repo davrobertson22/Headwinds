@@ -38,7 +38,7 @@ header {
   padding: 8px 0 16px; border-bottom: 1px solid var(--line); margin-bottom: 20px;
 }
 .brand { font-weight: 800; letter-spacing: 2px; color: var(--accent); text-decoration: none; display: inline-flex; align-items: center; gap: 10px; }
-.brand-mark { height: 24px; width: auto; display: block; }
+.brand-mark { height: 28px; width: auto; display: block; }
 h2, h3 { margin: 8px 0; }
 a { color: var(--blue); }
 code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
@@ -313,7 +313,7 @@ footer a { color: var(--accent); }
   .shell { padding: 12px 12px 40px; }
   header { padding: 6px 0 12px; margin-bottom: 16px; }
   .brand { font-size: 15px; letter-spacing: 1px; }
-  .brand-mark { height: 20px; }
+  .brand-mark { height: 24px; }
 
   /* 16px controls stop iOS Safari auto-zooming the page on focus. */
   input, select, textarea, .btn { font-size: 16px; }

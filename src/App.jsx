@@ -687,6 +687,9 @@ function AppInner() {
       >
         {remote ? 'Headwinds' : 'Tailwinds'} v{APP_VERSION} · build {BUILD_ID}
       </div>
+      <div style={{ marginTop: 4, fontSize: 11, color: 'var(--text-dim)' }}>
+        Logo Designs and UI Design support by Frederik B.
+      </div>
     </footer>
   );
 
@@ -855,8 +858,7 @@ function AppInner() {
               display: 'inline-flex', alignItems: 'center', gap: 8,
               fontWeight: 800, letterSpacing: 2, color: 'var(--accent)', textDecoration: 'none',
             }}>
-              <img src="/headwinds-mark-color.png" alt="" style={{ height: 20, width: 'auto', display: 'block' }} />
-              HEADWINDS
+              <img src="/headwinds-wordmark.svg" alt="Headwinds" style={{ height: 26, width: 'auto', display: 'block' }} />
             </a>
           ) : (<>
             <span className="topbar-logo-icon"><TailwindsMark size={20} /></span>

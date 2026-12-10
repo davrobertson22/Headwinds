@@ -397,16 +397,27 @@ function injectBrandLogo(html) {
   //    wordmark in Headwinds teal.
   s = s.replace(
     'nav.site .brand { font-family:\'Space Grotesk\',sans-serif; font-weight:700; font-size:1.15rem; color:var(--text); text-decoration:none; margin-right:auto; }',
-    'nav.site .brand { display:inline-flex; align-items:center; gap:9px; font-family:\'Space Grotesk\',sans-serif; font-weight:700; font-size:1.15rem; letter-spacing:0.5px; color:#38c9b4; text-decoration:none; margin-right:auto; }\n    nav.site .brand img { height:22px; width:auto; display:block; }',
+    'nav.site .brand { display:inline-flex; align-items:center; gap:9px; font-family:\'Space Grotesk\',sans-serif; font-weight:700; font-size:1.15rem; letter-spacing:0.5px; color:#38c9b4; text-decoration:none; margin-right:auto; }\n    nav.site .brand img { height:28px; width:auto; display:block; }',
   );
-  // 2. Add the mark image ahead of the wordmark text. Decorative (alt="") — the
-  //    adjacent "Headwinds" text already names the link. 848x479 art → 39x22.
+  // 2. The Headwinds logo (wordmark with its wind swirls; Frederik B., Dec 2026)
+  //    in place of the text. It names the link itself (alt="Headwinds").
+  //    879x166 art (trimmed viewBox) → 148x28.
   s = s.replace(
     '<a class="brand" href="/">Headwinds</a>',
-    '<a class="brand" href="/"><img src="/headwinds-mark-color.png" alt="" width="39" height="22" />Headwinds</a>',
+    '<a class="brand" href="/"><img src="/headwinds-wordmark.svg" alt="Headwinds" width="148" height="28" /></a>',
   );
   return s;
 }
+
+// The logo and UI design credit at the foot of EVERY page (Dec 2026), as the
+// landing and the game carry it. Idempotent: a footer that has it is skipped.
+const DESIGN_CREDIT = 'Logo Designs and UI Design support by Frederik B.';
+function injectDesignCredit(html) {
+  if (html.includes(DESIGN_CREDIT)) return html;
+  return html.replace(/<footer class="site">[\s\S]*?<\/footer>/, (footer) => footer.replace(/<\/footer>$/,
+    `  <p class="footcredit" style="max-width:880px;margin:0 auto;padding:0 24px 24px;color:var(--muted, #8b9099);font-size:0.8rem;">${DESIGN_CREDIT}</p>\n  </footer>`));
+}
+
 
 // Vercel Web Analytics on EVERY generated page. The tracking script route
 // (/_vercel/insights/*) is added to the deployment by Vercel once Analytics is
@@ -607,7 +618,7 @@ for (const f of readdirSync(OUT)) {
   if (!f.endsWith('.html')) continue;
   const p = path.join(OUT, f);
   const before = readFileSync(p, 'utf8');
-  const after = injectSocialMeta(injectAdSense(injectAnalytics(injectBrandLogo(injectArticleLinks(injectGuideLinks(injectCommunityLinks(injectSupportLink(injectWorldsLink(injectRulesLink(before))))))))), f);
+  const after = injectSocialMeta(injectAdSense(injectAnalytics(injectDesignCredit(injectBrandLogo(injectArticleLinks(injectGuideLinks(injectCommunityLinks(injectSupportLink(injectWorldsLink(injectRulesLink(before)))))))))), f);
   if (after !== before) { writeFileSync(p, after); linked++; }
 }
 

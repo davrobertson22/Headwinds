@@ -2486,8 +2486,8 @@ export default function App() {
     <div className="shell">
       <header>
         <a href="#/" className="brand">
-          <img src="/headwinds-mark-color.png" alt="" className="brand-mark" />
-          HEADWINDS<span className="muted"> · multiplayer</span>
+          <img src="/headwinds-wordmark.svg" alt="Headwinds" className="brand-mark" />
+          <span className="muted"> · multiplayer</span>
         </a>
         {session ? (
           <div className="row">
