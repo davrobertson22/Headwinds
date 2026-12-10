@@ -20,6 +20,7 @@ export default async function meRoutes(fastify) {
       select: {
         id: true, worldId: true, name: true, hub: true,
         cash: true, marketCap: true, week: true, status: true, joinedWeek: true,
+        lastActiveAt: true,
         world: true,
       },
       orderBy: { createdAt: 'desc' },

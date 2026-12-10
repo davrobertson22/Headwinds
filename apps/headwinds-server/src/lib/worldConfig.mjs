@@ -550,6 +550,10 @@ export function serializeAirline(a, { world, includeJoinCode = false } = {}) {
     restarts: a.restarts ?? 0,
     restartsLeft: Math.max(0, MAX_RESTARTS - (a.restarts ?? 0)),
     restartedWeek: a.restartedWeek ?? null,
+    // When the owner last opened the game in this world (inactive takeover,
+    // lib/takeoverService.mjs). Drives the "last opened" clock on the lobby's
+    // airline cards. Undefined when the caller didn't select the column.
+    lastActiveAt: a.lastActiveAt ?? undefined,
     world: world ? serializeWorld(world, { includeJoinCode }) : undefined,
   };
 }

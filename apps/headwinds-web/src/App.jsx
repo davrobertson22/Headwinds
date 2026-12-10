@@ -1359,7 +1359,55 @@ export function OwnedWorldCard({ world: w }) {
 // The world's name leads, not the airline's: four airlines called "Austro" in
 // four worlds are told apart by where they fly, and the old chip buried that in
 // muted grey after an em-dash.
-export function AirlineCard({ airline: a, lapsed = false }) {
+// ── Inactivity clock (inactive takeover, server lib/takeoverService.mjs) ──────
+// Opening the GAME (not this lobby, not the world page) is what counts as
+// activity; the server stamps it at most hourly, so the clock is honest to
+// within an hour. From IDLE_WARN_DAYS it turns red and says how long is left.
+export const IDLE_TAKEOVER_DAYS = 20;
+export const IDLE_WARN_DAYS = 15;
+const HOUR_MS = 3_600_000;
+
+/** Pure: { days, hours, warn, daysLeft } since lastActiveAt, or null. */
+export function idleClock(lastActiveAt, now = Date.now()) {
+  if (!lastActiveAt) return null;
+  const ms = Math.max(0, new Date(now).getTime() - new Date(lastActiveAt).getTime());
+  if (!Number.isFinite(ms)) return null;
+  const totalHours = Math.floor(ms / HOUR_MS);
+  const days = Math.floor(totalHours / 24);
+  const hours = totalHours % 24;
+  return {
+    days, hours,
+    warn: days >= IDLE_WARN_DAYS,
+    daysLeft: Math.max(0, IDLE_TAKEOVER_DAYS - days),
+    claimable: days >= IDLE_TAKEOVER_DAYS,
+  };
+}
+
+function IdleClock({ lastActiveAt, now: fixedNow }) {
+  const [tick, setTick] = useState(() => Date.now());
+  useEffect(() => {
+    if (fixedNow != null) return undefined;
+    const id = setInterval(() => setTick(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, [fixedNow]);
+  const c = idleClock(lastActiveAt, fixedNow ?? tick);
+  if (!c) return null;
+  const label = `${c.days}d ${c.hours}h`;
+  return (
+    <div className={`wcard-idle${c.warn ? ' warn' : ''}`} data-idle-warn={c.warn ? 'true' : 'false'}>
+      <span className="small">⏱ Last opened {label} ago</span>
+      {c.warn && (
+        <span className="small wcard-idle-note">
+          {c.claimable
+            ? 'Inactive for 20+ days: a new player can take this airline over. Open the game to keep it.'
+            : `Inactivity for 20 days can lead to a management takeover. Open the game within ${c.daysLeft} day${c.daysLeft === 1 ? '' : 's'} to keep it.`}
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function AirlineCard({ airline: a, lapsed = false, now }) {
   const w = a.world;
   const when = w ? whenLabel(w) : null;
   const broke = a.cash != null && a.cash < 0;
@@ -1388,6 +1436,9 @@ export function AirlineCard({ airline: a, lapsed = false }) {
           </div>
           {w.status !== 'LOBBY' && <Meter pct={w.progress?.percent ?? 0} />}
         </>
+      )}
+      {!dead && w && ['LOBBY', 'RUNNING'].includes(w.status) && (
+        <IdleClock lastActiveAt={a.lastActiveAt} now={now} />
       )}
       <span className="wcard-resume">Resume →</span>
     </a>
