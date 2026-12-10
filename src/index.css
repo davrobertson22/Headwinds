@@ -127,7 +127,7 @@ td, th, .aircraft-stat-pill-value, .map-tip-val {
   font-weight: 700;
   letter-spacing: -0.2px;
   white-space: nowrap;
-  min-width: 0;
+  flex-shrink: 0;   /* the game's logo never squeezes under the airline button */
   color: var(--text);
 }
 
@@ -150,6 +150,9 @@ td, th, .aircraft-stat-pill-value, .map-tip-val {
   font-weight: 500;
   color: var(--text-muted);
   white-space: nowrap;
+  min-width: 0;            /* a long airline name gives way first (ellipsis), not the game logo */
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .topbar-spacer { flex: 1; }

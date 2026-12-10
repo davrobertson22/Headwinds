@@ -858,7 +858,7 @@ function AppInner() {
               display: 'inline-flex', alignItems: 'center', gap: 8,
               fontWeight: 800, letterSpacing: 2, color: 'var(--accent)', textDecoration: 'none',
             }}>
-              <img src="/headwinds-wordmark.svg" alt="Headwinds" style={{ height: 26, width: 'auto', display: 'block' }} />
+              <img src="/headwinds-wordmark.svg" alt="Headwinds" style={{ height: 22, width: 'auto', display: 'block' }} />
             </a>
           ) : (<>
             <span className="topbar-logo-icon"><TailwindsMark size={20} /></span>
@@ -874,7 +874,7 @@ function AppInner() {
           style={{
             display: 'flex', alignItems: 'center', gap: 8,
             background: 'none', border: 'none', padding: 0, margin: 0,
-            cursor: 'pointer', color: 'inherit',
+            cursor: 'pointer', color: 'inherit', minWidth: 0, flexShrink: 1,
           }}
         >
           <AirlineLogo id={state.logoId} customSrc={state.customLogo} size={28} radius={6} accentColor={state.logoColor} bgColor={state.logoBg} />
