@@ -83,6 +83,7 @@ export function StageTag({ stage = 'beta' }) {
   const alpha = stage === 'alpha';
   return (
     <span
+      className="topbar-stage"
       title={alpha
         ? "Alpha world — a testbed for features that aren't finished. Expect rough edges, balance changes and the odd reset."
         : 'Open beta — the game is playable and live, but still changing week to week.'}
@@ -874,7 +875,7 @@ function AppInner() {
           style={{
             display: 'flex', alignItems: 'center', gap: 8,
             background: 'none', border: 'none', padding: 0, margin: 0,
-            cursor: 'pointer', color: 'inherit', minWidth: 0, flexShrink: 1,
+            cursor: 'pointer', color: 'inherit', minWidth: 28, flexShrink: 4,   /* the badge never gets covered; the name gives way before the date box does */
           }}
         >
           <AirlineLogo id={state.logoId} customSrc={state.customLogo} size={28} radius={6} accentColor={state.logoColor} bgColor={state.logoBg} />
@@ -886,7 +887,7 @@ function AppInner() {
             <span className="topbar-kpi-label">DATE</span>
             <span className="topbar-kpi-value" style={{ fontSize: 13 }}>{formatGameDate(state)}</span>
             {remote && remoteChrome?.clock && (
-              <span style={{ fontSize: 10, color: 'var(--text-dim)', lineHeight: 1, marginTop: 3, whiteSpace: 'nowrap' }}>
+              <span style={{ fontSize: 10, color: 'var(--text-dim)', lineHeight: 1, marginTop: 3, whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden' }}>
                 {remoteChrome.clock}
               </span>
             )}

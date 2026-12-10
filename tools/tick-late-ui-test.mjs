@@ -33,9 +33,9 @@ await test('past the late threshold on the due week: "running late", and not you
   assert.match(raw, /isn(&#x27;|')t your connection/);
 });
 
-await test('later weeks due too: "catching up · N weeks behind" (Heavy Landing, 16 h at 24/day)', () => {
+await test('later weeks due too: "N weeks behind", catching up in the tooltip (Heavy Landing, 16 h at 24/day)', () => {
   const raw = render({ nextTickAt: ago(15 * HOUR + 60_000), weeksPerDay: 24 });
-  assert.match(strip(raw), /catching up · 16 weeks behind/);
+  assert.match(strip(raw), /UTC · 16 weeks behind/);
   assert.match(raw, /running this world 16 weeks behind/);
 });
 

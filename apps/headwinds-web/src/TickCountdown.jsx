@@ -27,7 +27,8 @@ export function weeksBehind(overdueMs, weeksPerDay) {
 // late. See src/components/gameClock.js.
 //
 // Overdue for longer than LATE_AFTER_MS, it says the WORLD is behind ("running
-// late", "catching up · 6 weeks behind") rather than an endless "landing…",
+// late", "6 weeks behind" — the tooltip says it is catching up; the bar has
+// no room for more, 2026-12-10) rather than an endless "landing…",
 // and the tooltip says everyone in the world sees it — players were asking on
 // Discord whether it was just them (2026-11-09).
 export default function TickCountdown({ nextTickAt, paceLabel, stale, preStart = false, startsAt = null, weeksPerDay = null }) {
@@ -49,7 +50,7 @@ export default function TickCountdown({ nextTickAt, paceLabel, stale, preStart =
   const lead = clockText ? <><strong translate="no">{clockText}</strong>{' UTC · '}</> : null;
   // Overdue AND out of contact is not "landing" — it's us, not the world.
   if (ms <= 0) {
-    if (stale) return <span title={clockTip ?? undefined}>{lead}waiting for the server…</span>;
+    if (stale) return <span title={clockTip ?? undefined} className="hw-clock-tick">{lead}waiting for the server…</span>;
     const overdue = -ms;
     if (!preStart && overdue >= LATE_AFTER_MS) {
       const behind = weeksBehind(overdue, weeksPerDay);
@@ -61,12 +62,12 @@ export default function TickCountdown({ nextTickAt, paceLabel, stale, preStart =
         clockTip,
       ].filter(Boolean).join(' ');
       return (
-        <span title={tip}>
-          {lead}{behind > 1 ? <>catching up · <strong>{behind} weeks behind</strong></> : 'next week running late…'}
+        <span title={tip} className="hw-clock-tick">
+          {lead}{behind > 1 ? <strong>{behind} weeks behind</strong> : 'next week running late…'}
         </span>
       );
     }
-    return <span title={clockTip ?? undefined}>{lead}{preStart ? 'first week landing…' : 'next week landing…'}</span>;
+    return <span title={clockTip ?? undefined} className="hw-clock-tick">{lead}{preStart ? 'first week landing…' : 'next week landing…'}</span>;
   }
   const totalSec = Math.ceil(ms / 1000);
   const d = Math.floor(totalSec / 86400);
@@ -84,7 +85,7 @@ export default function TickCountdown({ nextTickAt, paceLabel, stale, preStart =
   if (clockTip) parts.push(clockTip);
   if (paceLabel) parts.push(`World pace: ${paceLabel}`);
   return (
-    <span title={parts.length ? parts.join(' · ') : undefined}>
+    <span title={parts.length ? parts.join(' · ') : undefined} className="hw-clock-tick">
       {lead}{preStart ? 'first week in' : 'next week in'} <strong>{label}</strong>
     </span>
   );

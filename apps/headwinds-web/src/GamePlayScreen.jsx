@@ -769,7 +769,7 @@ export default function GamePlayScreen({ worldId, token, me = null }) {
     // A scheduled world in LOBBY is playable before its start; its clock counts
     // down to week 1 instead of reading "world lobby".
     clock: (meta?.worldStatus === 'RUNNING' || (meta?.worldStatus === 'LOBBY' && meta?.worldClock?.nextTickAt))
-      ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+      ? <span className="hw-clock" style={{ display: 'inline-flex', alignItems: 'center', gap: 10, maxWidth: '100%', minWidth: 0 }}>
           <TickCountdown nextTickAt={meta?.worldClock?.nextTickAt} paceLabel={meta?.worldClock?.paceLabel} stale={connLost}
             preStart={meta?.worldStatus === 'LOBBY'} startsAt={meta?.worldClock?.startsAt}
             weeksPerDay={meta?.worldClock?.weeksPerDay ?? null} />
@@ -788,8 +788,10 @@ export default function GamePlayScreen({ worldId, token, me = null }) {
           />
           {/* Season progress: week of the world's length, final stretch shaded. */}
           {meta?.worldStatus === 'RUNNING' && meta?.worldClock?.totalWeeks > 0 && (
-            <SeasonProgress compact totalWeeks={meta.worldClock.totalWeeks}
-              weeksFlown={((meta.worldClock.year ?? 1) - 1) * 52 + (meta.worldClock.week ?? 1) - 1} />
+            <span className="hw-clock-season">
+              <SeasonProgress compact totalWeeks={meta.worldClock.totalWeeks}
+                weeksFlown={((meta.worldClock.year ?? 1) - 1) * 52 + (meta.worldClock.week ?? 1) - 1} />
+            </span>
           )}
         </span>
       : (meta?.worldStatus ? <span>world {String(meta.worldStatus).toLowerCase()}</span> : null),

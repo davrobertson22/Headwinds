@@ -549,3 +549,14 @@ table.standings td { font-variant-numeric: tabular-nums; }
   table.standings tr.st-detail-row,
   table.standings tr.st-detail-row > td { display: block; }
 }
+
+/* ── Topbar on laptop widths ───────────────────────────────────────────────────
+   Lobby, Invite, Share airline, Activity, Messages and Inbox with their labels
+   need ~650px on their own. Below 1600px wide that crowded the DATE box until
+   it spilled over the airline logo, so the buttons drop to icons (each keeps
+   its tooltip) the same way they do on a phone. */
+@media (max-width: 1600px) {
+  .hw-btn-label { display: none; }
+  .hw-msg-btn { padding: 4px 9px; }
+  .hw-lobby-link { padding: 4px 9px; }
+}
