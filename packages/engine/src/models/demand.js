@@ -2316,22 +2316,65 @@ export function hubCongestionFactor(slotsAt, gatesAt, tier) {
  * High scores = lots of passengers connecting through, low = mostly O&D.
  * Airports not listed default to 0.20.
  *
- * Sources: approximate real-world transit fractions.
+ * Sources: approximate real-world transfer shares (reviewed December 2026).
+ * 0.50+ marks a major gateway: a doubled interline feed and the ★ label.
  */
 export const AIRPORT_GATEWAY_SCORES = {
+  // Top tier: built around transfer traffic.
   DXB: 0.85,  // Dubai: ~75% of traffic is transit
+  DOH: 0.85,  // Doha: Qatar Airways' Hamad hub, most traffic connects
   SIN: 0.80,  // Changi: major Asia-Pacific hub
   AMS: 0.75,  // Schiphol: ~40% transit, punches above its weight
   FRA: 0.70,  // Frankfurt: major European hub-of-hubs
-  LHR: 0.65,  // Heathrow: busiest European O&D, still ~35% transit
   HKG: 0.70,  // Hong Kong: key Asia gateway
+  ADD: 0.70,  // Addis Ababa: Ethiopian's Africa hub, mostly transfer
+  PTY: 0.70,  // Panama City: Copa's Americas hub, mostly transfer
+  LHR: 0.65,  // Heathrow: busiest European O&D, still ~35% transit
   IST: 0.65,  // Istanbul: growing hub, links East–West
+  AUH: 0.65,  // Abu Dhabi: Etihad's hub, heavy transfer share
   ICN: 0.60,  // Incheon: Asia's most-connected single airport
+
+  // Big connecting hubs.
   CDG: 0.55,  // Paris: significant but more O&D than FRA/AMS
   NRT: 0.55,  // Tokyo Narita: gateway to Japan
-  JFK: 0.50,  // New York: global gateway, moderate transit
+  ATL: 0.55,  // Atlanta: Delta's fortress, most passengers connect
+  CLT: 0.55,  // Charlotte: American's connecting hub, ~70% transfer
+  DFW: 0.55,  // Dallas/Fort Worth: American's main hub
+  TPE: 0.55,  // Taipei: Asia–North America transfer point
+  KEF: 0.55,  // Reykjavík: Icelandair's transatlantic stopover hub
+  MUC: 0.50,  // Munich: Lufthansa's second hub
+  ZRH: 0.50,  // Zurich: Swiss hub, strong transfer share
+  MIA: 0.50,  // Miami: gateway to Latin America
   ORD: 0.48,  // Chicago: US hub-of-hubs
-  LAX: 0.45,  // LA: large but terminal-fragmented
+
+  // Moderate connecting traffic.
+  HEL: 0.45,  // Helsinki: Finnair's Europe–Asia transfer
+  VIE: 0.45,  // Vienna: Austrian's Eastern Europe hub
+  MAD: 0.45,  // Madrid: Iberia's Latin America link
+  LIS: 0.45,  // Lisbon: TAP's Brazil and Africa link
+  IAH: 0.45,  // Houston: United's Latin America hub
+  DEN: 0.45,  // Denver: United's mountain hub
+  YYZ: 0.45,  // Toronto: Air Canada's main hub
+  BKK: 0.45,  // Bangkok: Southeast Asia gateway
+  KUL: 0.45,  // Kuala Lumpur: Malaysia and AirAsia hub
+  BOG: 0.45,  // Bogotá: Avianca's hub
+  LIM: 0.45,  // Lima: LATAM's South America hub
+  NBO: 0.45,  // Nairobi: Kenya Airways' East Africa hub
+  PEK: 0.40,  // Beijing Capital: Air China's hub
+  PVG: 0.40,  // Shanghai Pudong: China Eastern's international hub
+  CAN: 0.40,  // Guangzhou: China Southern's hub
+  HND: 0.40,  // Tokyo Haneda: mostly domestic and local, growing international transfer
+  GRU: 0.40,  // São Paulo: LATAM's Brazil hub
+  JNB: 0.40,  // Johannesburg: southern Africa gateway
+  CAI: 0.40,  // Cairo: EgyptAir's hub
+  CPH: 0.40,  // Copenhagen: SAS hub
+  MCT: 0.40,  // Muscat: Oman Air's hub
+  BAH: 0.40,  // Bahrain: Gulf Air's hub
+  JFK: 0.40,  // New York: global gateway, mostly local traffic
+  JED: 0.35,  // Jeddah: Saudia's hub, pilgrim traffic is mostly O&D
+  LAX: 0.35,  // LA: large but terminal-fragmented, mostly local
+  SYD: 0.30,  // Sydney: Qantas' international gateway, mostly local traffic
+  MEL: 0.25,  // Melbourne: mostly local traffic, some domestic-to-international transfer
   // All others: 0.20 (default)
 };
 
