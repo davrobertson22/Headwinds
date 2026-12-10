@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import FareOutlook from './FareOutlook.jsx';
 import {
   referencePrice, maxClassPrice, CLASS_FARE_MULTIPLIERS,
 } from '../utils/simulation.js';
@@ -67,7 +68,7 @@ export function referenceClassPrices(origin, dest) {
 // aircraft on the same O&D pair does. Fares are per pair, so those are this
 // route's fares too — shown, labelled "other aircraft", so a cliff warning that
 // names one is never about a cabin the player can't find.
-export default function FareEditor({ origin, dest, config, fares, onCommit, onCommitMany, project, showSeats = true, cliffFares = null, pairCabins = null }) {
+export default function FareEditor({ origin, dest, config, fares, onCommit, onCommitMany, project, showSeats = true, cliffFares = null, pairCabins = null, outlook = null }) {
   const batched = typeof onCommitMany === 'function';
   const refP      = referencePrice(origin, dest);
   const refPrices = referenceClassPrices(origin, dest);
@@ -85,6 +86,8 @@ export default function FareEditor({ origin, dest, config, fares, onCommit, onCo
     return result;
   };
   const [draft, setDraft] = useState(initialDraft);
+  // The 12-month outlook (FareOutlook.jsx) runs twelve projections, so only while open.
+  const [showOutlook, setShowOutlook] = useState(false);
 
   // Re-seed the draft when the route or cabin set changes (e.g. the player picks a
   // different aircraft config in the planner) — keyed remounts also work, but this
@@ -270,7 +273,24 @@ export default function FareEditor({ origin, dest, config, fares, onCommit, onCo
           </span>
         )}
         {forecast.note && <span style={{ color: 'var(--text-dim)' }}>{forecast.note}</span>}
+        {outlook && (
+          <button type="button" className="btn btn-ghost" style={{ padding: '1px 8px', fontSize: 11, marginLeft: 'auto' }}
+                  onClick={() => setShowOutlook(v => !v)} aria-expanded={showOutlook}>
+            {showOutlook ? 'Hide 12-month outlook' : 'Show 12-month outlook'}
+          </button>
+        )}
       </div>
+    )}
+    {outlook && showOutlook && (
+      <FareOutlook
+        origin={origin}
+        dest={dest}
+        project={(month) => outlook.project(draftFares, month)}
+        draftKey={`${JSON.stringify(draftFares)}|${outlook.key ?? ''}`}
+        breakEven={forecast?.breakEven ?? null}
+        formatProfit={outlook.formatProfit}
+        currentMonth={outlook.currentMonth ?? null}
+      />
     )}
     </div>
   );

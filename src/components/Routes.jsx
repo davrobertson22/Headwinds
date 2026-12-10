@@ -2861,8 +2861,14 @@ export function PricingPanel({ route, aircraft, type }) {
   // this route before re-adding it, so the edit isn't previewed as competing
   // with its own old self, and it contests the same rivals the tick does.
   // A bare simulateRoute here would hand the route the entire demand pool.
-  const project = (draftFares) => {
+  // `month` (optional, 1–12): the same projection for that month of the year —
+  // the 12-month outlook (FareOutlook.jsx). A seasonal route out of season
+  // that month is { dormant: true }.
+  const gdNow = currentGameDate(state);
+  let fixedShareMemo = null;
+  const project = (draftFares, month = null) => {
     if (!aircraft) return null;
+    if (month != null && !isRouteActive(route, month)) return { dormant: true };
     const proj = projectRouteAddition(state, {
       origin: route.origin,
       destination: route.destination,
@@ -2873,15 +2879,20 @@ export function PricingPanel({ route, aircraft, type }) {
       cateringLevel: route.cateringLevel,
       season: route.season,
       replacesRouteId: route.id,
+      ...(month != null ? { gameDate: { ...gdNow, month } } : {}),
     });
     const result = proj?.mature;
     if (!result) return null;
     // Fixed share on the same block-hour basis the rest of the game now uses,
     // so "break-even" here means what "losing" means on the Routes list.
-    const fixedByRoute = allocateFixedCosts({
-      routes: state.routes ?? [], cargoRoutes: state.cargoRoutes ?? [], fleet: state.fleet ?? [],
-    });
-    const fixedShare = fixedByRoute[route.id] ?? 0;
+    // Worked out once per render: the outlook asks twelve times.
+    if (fixedShareMemo == null) {
+      const fixedByRoute = allocateFixedCosts({
+        routes: state.routes ?? [], cargoRoutes: state.cargoRoutes ?? [], fleet: state.fleet ?? [],
+      });
+      fixedShareMemo = fixedByRoute[route.id] ?? 0;
+    }
+    const fixedShare = fixedShareMemo;
     const profit = routeProfit(result, fixedShare, basis);
     return {
       loadFactor: result.loadFactor,
@@ -2905,6 +2916,13 @@ export function PricingPanel({ route, aircraft, type }) {
         pairCabins={pairCabins}
         fares={route.classPrices}
         project={project}
+        outlook={{
+          project,
+          formatProfit: formatMoney,
+          currentMonth: gdNow?.month ?? null,
+          // Anything besides the draft fares that moves the twelve projections.
+          key: `${state.week}|${state.year}|${route.weeklyFrequency}|${route.aircraftId}|${JSON.stringify(state.seasonalFares ?? null)}|${basis}`,
+        }}
         cliffFares={cliffFaresFor(state, route.origin, route.destination)}
         onCommitMany={(updates) =>
           dispatch({ type: 'UPDATE_CLASS_PRICES', routeId: route.id, updates })}
