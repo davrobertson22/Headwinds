@@ -174,5 +174,40 @@ export async function takeOverAirline(prisma, { account, world, airlineId, joinC
     log.warn?.(`[takeover] news for ${target.id} failed: ${err?.message ?? err}`);
   }
 
+  await notifyOldOwner(prisma, { accountId: target.accountId, world, airlineName: target.name, log });
+
   return prisma.airline.findUnique({ where: { id: target.id } });
+}
+
+// ── The message the old owner finds in their inbox ─────────────────────────
+// Sent from a "Headwinds" system account (created on first use, the way AI
+// airlines get theirs) that accepts no replies: dmPolicy NOBODY, so the reply
+// box answers "not accepting messages" rather than posting into the void.
+export const SYSTEM_AUTH_USER_ID = 'system:headwinds';
+const SYSTEM_EMAIL = 'headwinds@system.headwinds.invalid';
+
+export function takeoverMessageBody({ airlineName, worldName }) {
+  const a = airlineName || 'Your airline';
+  const w = worldName ? `“${worldName}”` : 'this world';
+  return `${a} in ${w} has been taken over by another player. Nobody had opened the airline in that world for ${INACTIVE_TAKEOVER_DAYS} days, and in every Headwinds world an airline left that long is free for a new player to claim. `
+    + `You're welcome back: open ${w} from the worlds list and found a new airline if there's a seat. `
+    + `(This is an automatic message — replies aren't read.)`;
+}
+
+export async function notifyOldOwner(prisma, { accountId, world, airlineName, log = console }) {
+  if (!accountId) return false;
+  try {
+    const system = await prisma.account.upsert({
+      where: { authUserId: SYSTEM_AUTH_USER_ID },
+      update: {},
+      create: { authUserId: SYSTEM_AUTH_USER_ID, email: SYSTEM_EMAIL, displayName: 'Headwinds', dmPolicy: 'NOBODY' },
+    });
+    await prisma.accountMessage.create({
+      data: { fromAccountId: system.id, toAccountId: accountId, body: takeoverMessageBody({ airlineName, worldName: world?.name }) },
+    });
+    return true;
+  } catch (err) {
+    log.warn?.(`[takeover] message to ${accountId} failed: ${err?.message ?? err}`);
+    return false;
+  }
 }

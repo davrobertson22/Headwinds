@@ -96,7 +96,7 @@
   },
   "devlog/2026-12.html": {
     "updated": "2026-12-09",
-    "hash": "3d661fd67b6a4fc4"
+    "hash": "8fc38c04032c44fa"
   },
   "devlog/a-career-that-outlives-the-world-and-codeshares-that-both.html": {
     "updated": "2026-08-07",
@@ -136,12 +136,12 @@
   },
   "devlog.html": {
     "updated": "2026-12-09",
-    "hash": "c7593ec713a6f5a0"
+    "hash": "70f2a0cf24bac73c"
   },
   "faq.html": {
-    "updated": "2026-10-29",
-    "hash": "6343d2305f8b3dec",
-    "blocks": "a3d458 6cb6fc 831d0f 5d9d39 33e217 d35bfd 70eab0 fb77c1 69cc9a e83108 84cf1b d01f54 e8a97c fc81db 5b3116 a7a0a6 d7a180 8482ca ea7b9d 8d9cba e7203a 998459 532a9e a24800 780520 1b00d2 6cd87f 10219d b80272 9c617a ad5202 4ef3d6 dc987c 17bef9 1e1513 91047e 6e7c40 31bcb8 74432f 455a2e f73260 607ce9 ad4250 eb0a27 f0d69f 4da212 be9194 9bda83 75edc5 6875d5 12ce77 cddbb5 f7c2a7 e2cb43"
+    "updated": "2026-12-09",
+    "hash": "1c3c00e25efe61b1",
+    "blocks": "a3d458 6cb6fc 831d0f 5d9d39 33e217 d35bfd 70eab0 fb77c1 69cc9a e83108 84cf1b d01f54 e8a97c fc81db 5b3116 a7a0a6 d7a180 8482ca ea7b9d 5e630f e87d1d 19c8d1 8d9cba e7203a 998459 532a9e a24800 780520 1b00d2 6cd87f 10219d b80272 9c617a ad5202 4ef3d6 dc987c 17bef9 3ac533 91047e 6e7c40 31bcb8 74432f 455a2e f73260 607ce9 ad4250 eb0a27 f0d69f 4da212 be9194 9bda83 75edc5 6875d5 12ce77 cddbb5 f7c2a7 e2cb43"
   },
   "fleet-planning.html": {
     "updated": "2026-10-29",

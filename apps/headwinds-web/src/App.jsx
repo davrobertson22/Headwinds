@@ -1855,6 +1855,12 @@ function WorldScreen({ worldId, token, me, refreshMe }) {
                 fares now — nothing flies until the first week ticks.
               </p>
             )}
+            {['LOBBY', 'RUNNING'].includes(world.status) && (
+              <p className="muted small">
+                Open the game at least once every 20 days. An airline nobody opens for 20 days or more
+                is free for a new player to take over, and you'd lose it.
+              </p>
+            )}
             <div className="row">
               <button className="btn primary" onClick={() => goTo(`/w/${world.id}/play`)}>▶ Open the game</button>
               <button className="btn danger small" onClick={leave}>Abandon airline</button>

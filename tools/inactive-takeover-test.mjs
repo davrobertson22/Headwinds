@@ -95,6 +95,15 @@ if (svc) {
         update: async ({ where, data }) => { const a = db.airlines.find((x) => x.id === where.id); Object.assign(a, data); return { ...a }; },
       },
       worldNews: { create: async ({ data }) => { db.news.push(data); return data; } },
+      account: {
+        upsert: async ({ where, create }) => {
+          db.accounts ??= [];
+          let a = db.accounts.find((x) => x.authUserId === where.authUserId);
+          if (!a) { a = { id: `acct-${db.accounts.length}`, ...create }; db.accounts.push(a); }
+          return { ...a };
+        },
+      },
+      accountMessage: { create: async ({ data }) => { (db.mail ??= []).push(data); return data; } },
     };
   }
 
@@ -137,6 +146,26 @@ if (svc) {
     assert.equal(p._db.news.length, 1);
     assert.equal(p._db.news[0].kind, 'takeover');
     assert.equal(p._db.news[0].week, 2 * 52 + 10);
+  });
+
+  await test('the old owner gets an inbox message from Headwinds, which takes no replies', async () => {
+    const p = fakePrisma({ airlines: [idle] });
+    await takeOverAirline(p, { account: newbie, world: { ...world, name: 'Pacific Rim' }, airlineId: 'a-idle', now: NOW, log: silent });
+    assert.equal(p._db.mail.length, 1);
+    const m = p._db.mail[0];
+    assert.equal(m.toAccountId, 'old');
+    assert.match(m.body, /Sleepy Air in “Pacific Rim” has been taken over/);
+    assert.match(m.body, new RegExp(`${INACTIVE_TAKEOVER_DAYS} days`));
+    const sys = p._db.accounts.find((a) => a.id === m.fromAccountId);
+    assert.equal(sys.displayName, 'Headwinds');
+    assert.equal(sys.dmPolicy, 'NOBODY');
+  });
+
+  await test('a failed message never undoes the takeover', async () => {
+    const p = fakePrisma({ airlines: [idle] });
+    p.accountMessage.create = async () => { throw new Error('db down'); };
+    const a = await takeOverAirline(p, { account: newbie, world, airlineId: 'a-idle', now: NOW, log: silent });
+    assert.equal(a.accountId, 'newbie');
   });
 
   await test('the old owner can then join afresh (they no longer hold a row)', async () => {
