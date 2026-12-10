@@ -5,6 +5,7 @@
 // server validates the action type against the allow-list and re-runs it through
 // the shared engine reducer. Every accepted decision is also journaled to the
 // Decision table (audit trail + Phase-3 replay/anti-abuse analysis).
+import { touchActivity } from '../lib/takeoverService.mjs';
 import { requireAuth } from '../auth.mjs';
 import { prisma } from '../db.mjs';
 // Supporter worlds: a member whose badge has lapsed can neither read their
@@ -196,9 +197,12 @@ export default async function decisionRoutes(fastify) {
       where: {
         worldId_accountId: { worldId: request.params.id, accountId: request.account.id },
       },
-      select: { id: true, worldId: true, version: true, status: true, week: true, restarts: true },
+      select: { id: true, worldId: true, version: true, status: true, week: true, restarts: true, lastActiveAt: true },
     });
     if (!slim) throw httpError(404, 'You have no airline in this world');
+    // Opening the world is activity (inactive takeover, lib/takeoverService.mjs).
+    // Throttled to an hourly write and not awaited, so the poll stays a read.
+    void touchActivity(prisma, slim, { log: request.log ?? console });
 
     const world = await prisma.world.findUnique({ where: { id: slim.worldId } });
     assertSupporterAccess(world, request.account);

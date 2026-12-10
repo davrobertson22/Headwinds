@@ -4,6 +4,7 @@ import { requireAuth, requireAdmin, optionalAccount, isAdmin } from '../auth.mjs
 import { prisma } from '../db.mjs';
 import { createWorld, joinWorld } from '../lib/worldService.mjs';
 import { restartAirline, MAX_RESTARTS } from '../lib/restartService.mjs';
+import { listClaimable, takeOverAirline, INACTIVE_TAKEOVER_DAYS } from '../lib/takeoverService.mjs';
 import { isDevEmail, isAiEmail } from '../lib/humanRivals.mjs';
 import { logoPathOf, tailPathOf } from '../lib/logoColumn.mjs';
 // The public-move allowlist and payload scrubber are shared with the news feed
@@ -755,6 +756,56 @@ export default async function worldRoutes(fastify) {
       joinCode: request.body.joinCode,
     });
     return reply.code(201).send({ airline: serializeAirline(airline) });
+  });
+
+  // ── Take over an inactive airline (lib/takeoverService.mjs) ───────────────
+  // Airlines whose owner has not opened the world for INACTIVE_TAKEOVER_DAYS.
+  // Listed to signed-in players with no airline here: the list names airlines
+  // in a world that may be private, so it asks the same password as joining.
+  fastify.get('/worlds/:id/takeovers', {
+    preHandler: requireAuth,
+    schema: {
+      params: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+      querystring: { type: 'object', properties: { joinCode: { type: 'string', maxLength: 64 } } },
+    },
+  }, async (request, reply) => {
+    const world = await prisma.world.findUnique({ where: { id: request.params.id } });
+    if (!world) return reply.code(404).send({ error: 'No such world' });
+    const mine = await prisma.airline.findUnique({
+      where: { worldId_accountId: { worldId: world.id, accountId: request.account.id } },
+      select: { id: true },
+    });
+    const { joinCodeMatches } = await import('../lib/worldConfig.mjs');
+    const locked = world.visibility === 'PRIVATE' && world.joinCode
+      && !joinCodeMatches(request.query.joinCode, world.joinCode);
+    const airlines = mine || locked ? [] : await listClaimable(prisma, world);
+    return { days: INACTIVE_TAKEOVER_DAYS, eligible: !mine, airlines };
+  });
+
+  fastify.post('/worlds/:id/takeover', {
+    preHandler: requireAuth,
+    schema: {
+      params: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+      body: {
+        type: 'object',
+        required: ['airlineId'],
+        properties: { airlineId: { type: 'string', maxLength: 64 }, joinCode: { type: 'string' } },
+      },
+    },
+  }, async (request, reply) => {
+    if (!allow(`join:${request.account.id}`, MEMBERSHIP_LIMIT, MEMBERSHIP_WINDOWMS)) {
+      return reply.code(429).send({ error: 'Too many join/leave attempts — try again shortly.' });
+    }
+    const world = await prisma.world.findUnique({ where: { id: request.params.id } });
+    if (!world) return reply.code(404).send({ error: 'No such world' });
+    const airline = await takeOverAirline(prisma, {
+      account: request.account,
+      world,
+      airlineId: request.body.airlineId,
+      joinCode: request.body.joinCode,
+      log: request.log ?? console,
+    });
+    return reply.code(200).send({ airline: serializeAirline(airline) });
   });
 
   // ── Restart: re-found a bankrupt or abandoned airline ─────────────────────

@@ -88,6 +88,12 @@ export function compose(item, startYear = null) {
         sub: 'Conditions are back to normal.',
         standalone: true,
       };
+    case 'takeover':
+      return {
+        icon: '🤝',
+        headline: 'is under new management',
+        sub: `A new player took over${d.name ? ` ${d.name}` : ''}${d.hub ? ` (${d.hub})` : ''} after its owner went quiet`,
+      };
     case 'bankruptcy':
       return {
         icon: '📉',

@@ -262,6 +262,15 @@ model Airline {
   // predecessor's moves. `joinedWeek` keeps its original meaning — when this
   // ACCOUNT first entered the world.
   restartedWeek Int?
+  // ── Inactive takeover (2026-12-09) ──────────────────────────────────────
+  // When the owner last opened this world (throttled to once an hour, see
+  // lib/takeoverService.mjs). An ACTIVE human airline idle for
+  // INACTIVE_TAKEOVER_DAYS may be claimed by a newcomer to the world.
+  lastActiveAt DateTime @default(now())
+  // When the current owner took over, null if they founded it. World DMs and
+  // alliance posts are keyed by airline, so the inbox hides anything older
+  // than this from a new owner (routes/messages.mjs).
+  ownerSince   DateTime?
   createdAt   DateTime      @default(now())
   world       World         @relation(fields: [worldId], references: [id], onDelete: Cascade)
   account     Account       @relation(fields: [accountId], references: [id], onDelete: Cascade)

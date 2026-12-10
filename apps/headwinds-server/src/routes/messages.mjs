@@ -35,11 +35,15 @@ async function loadMyAirline(request) {
     // Only the identity columns are used here (id/worldId/status) — never the
     // large `state` JSONB. This handler is polled every ~20s for the unread
     // badge, so shipping the full blob was a major, needless egress cost.
-    select: { id: true, worldId: true, status: true },
+    select: { id: true, worldId: true, status: true, ownerSince: true },
   });
   if (!airline) throw httpError(404, 'You have no airline in this world');
   return airline;
 }
+
+// A taken-over airline's new owner must not read the old owner's mail: world
+// messages are keyed by airline, so hide everything from before ownerSince.
+const sinceOwner = (me) => (me.ownerSince ? { createdAt: { gte: me.ownerSince } } : {});
 
 // ACTIVE alliance membership (or null).
 async function myAlliance(airlineId) {
@@ -80,6 +84,7 @@ export default async function messageRoutes(fastify) {
           worldId: me.worldId,
           kind: 'DM',
           OR: [{ toAirlineId: me.id }, { fromAirlineId: me.id }],
+          ...sinceOwner(me),
         },
         orderBy: { createdAt: 'desc' },
         take: 500,
@@ -126,7 +131,9 @@ export default async function messageRoutes(fastify) {
           allianceId: membership.allianceId,
           kind: 'ALLIANCE',
           fromAirlineId: { not: me.id },
-          ...(cursor?.allianceSeenAt ? { createdAt: { gt: cursor.allianceSeenAt } } : {}),
+          ...(cursor?.allianceSeenAt && !(me.ownerSince && me.ownerSince > cursor.allianceSeenAt)
+            ? { createdAt: { gt: cursor.allianceSeenAt } }
+            : sinceOwner(me)),
         },
       });
       alliance = { id: membership.allianceId, name: membership.alliance.name, unread };
@@ -163,6 +170,7 @@ export default async function messageRoutes(fastify) {
           { fromAirlineId: me.id, toAirlineId: other },
           { fromAirlineId: other, toAirlineId: me.id },
         ],
+        ...sinceOwner(me),
       },
       orderBy: { createdAt: 'asc' },
       take: 200,
@@ -240,7 +248,7 @@ export default async function messageRoutes(fastify) {
 
     const [messages, airlines] = await Promise.all([
       prisma.message.findMany({
-        where: { allianceId: membership.allianceId, kind: 'ALLIANCE' },
+        where: { allianceId: membership.allianceId, kind: 'ALLIANCE', ...sinceOwner(me) },
         orderBy: { createdAt: 'desc' },
         take: 100,
       }),

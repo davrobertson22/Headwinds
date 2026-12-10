@@ -327,6 +327,72 @@ function JoinForm({ world, token, needsCode, onJoined, mode = 'join', hubCounts 
   );
 }
 
+// ── Take over an inactive airline (server lib/takeoverService.mjs) ───────────
+// Airlines whose owner has not opened the world for N real days, offered to
+// players new to the world. A takeover takes no new seat, so this shows in a
+// full world too. The list is only fetched once a private world's password is
+// in, because it names airlines in that world.
+function TakeoverPanel({ world, token, needsCode, onTakenOver }) {
+  const [joinCode, setJoinCode] = useState('');
+  const [list, setList] = useState(null);
+  const [busyId, setBusyId] = useState(null);
+  const [error, setError] = useState(null);
+  const code = needsCode ? joinCode.trim() : (world.joinCode ?? '');
+  const locked = world.visibility === 'PRIVATE' && !code;
+
+  useEffect(() => {
+    if (locked) { setList(null); return undefined; }
+    let live = true;
+    const q = world.visibility === 'PRIVATE' ? `?joinCode=${encodeURIComponent(code)}` : '';
+    api(`/worlds/${world.id}/takeovers${q}`, { token })
+      .then((r) => { if (live) setList(r); })
+      .catch(() => { if (live) setList(null); });
+    return () => { live = false; };
+  }, [world.id, token, code, locked, world.visibility]);
+
+  const take = async (a) => {
+    setBusyId(a.id); setError(null);
+    try {
+      const res = await api(`/worlds/${world.id}/takeover`, {
+        method: 'POST', token,
+        body: { airlineId: a.id, ...(world.visibility === 'PRIVATE' ? { joinCode: code } : {}) },
+      });
+      onTakenOver?.(res.airline);
+    } catch (e) { setError(e); }
+    setBusyId(null);
+  };
+
+  if (!list?.airlines?.length && !(needsCode && locked)) return null;
+  return (
+    <div className="card">
+      <h3>Or take over an inactive airline</h3>
+      <p className="muted small">
+        These owners haven't opened the world in {list?.days ?? 20} days or more. You get the company
+        as it stands — hub, fleet, routes, cash and debt. You can rename it and change its logo and
+        tail in Branding once you're in.
+      </p>
+      {needsCode && locked && (
+        <input
+          placeholder={world.supporterWorld ? 'World password' : 'Join code'} className="hub-input"
+          value={joinCode} onChange={(e) => setJoinCode(e.target.value)}
+        />
+      )}
+      {(list?.airlines ?? []).map((a) => (
+        <div key={a.id} className="row wrap" style={{ alignItems: 'center', gap: 12, marginTop: 8 }}>
+          <strong>{a.name}</strong>
+          <span className="muted small">
+            {a.hub}{a.fleetSize != null ? ` · ${a.fleetSize} aircraft` : ''} · quiet {a.daysIdle} days
+          </span>
+          <button className="btn small" type="button" disabled={busyId != null} onClick={() => take(a)}>
+            {busyId === a.id ? 'Taking over…' : 'Take over'}
+          </button>
+        </div>
+      ))}
+      <ErrorNote error={error} />
+    </div>
+  );
+}
+
 // ── Create world ──────────────────────────────────────────────────────────────
 
 const LENGTH_PRESETS = [10, 25, 50, 100, 200];
@@ -1836,6 +1902,14 @@ function WorldScreen({ worldId, token, me, refreshMe }) {
             onJoined={() => { refreshMe(); load(); }}
           />
         </div>
+      )}
+      {token && !myAirline && world.status === 'RUNNING' && !needsBadgeToJoin
+        && !(world.supporterWorld && !hasBadge) && (
+        <TakeoverPanel
+          world={world} token={token}
+          needsCode={world.visibility === 'PRIVATE' && !world.joinCode}
+          onTakenOver={() => { refreshMe(); load(); }}
+        />
       )}
       {dead && (
         <div className="card">

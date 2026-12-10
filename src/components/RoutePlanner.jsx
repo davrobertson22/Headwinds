@@ -263,7 +263,7 @@ function AirportPicker({ label, value, onChange, exclude, filters }) {
                 )}
                 {fromAirport && (
                   <span style={{ fontSize: 11, color: 'var(--text-dim)', flexShrink: 0, minWidth: 58, textAlign: 'right' }}>
-                    {Math.round(distanceKm(fromAirport, a)).toLocaleString()} km
+                    {fmtKm(distanceKm(fromAirport, a))}
                   </span>
                 )}
               </div>
@@ -715,7 +715,7 @@ export default function RoutePlanner() {
     const owned = [...new Set((state.fleet ?? []).filter(a => a.status !== 'retired').map(a => a.typeId))]
       .map(getAircraftType).filter(t => t && !t.freighter)
       .sort((x, y) => reachKmFor(y) - reachKmFor(x));
-    const typeOptions = owned.map(t => ({ id: t.id, label: `${t.name} · ${Math.round(reachKmFor(t)).toLocaleString()} km` }));
+    const typeOptions = owned.map(t => ({ id: t.id, label: `${t.name} · ${fmtKm(reachKmFor(t))}` }));
     const reachOk = (code, typeId) => {
       const t = getAircraftType(typeId);
       const ap = getAirport(code);
