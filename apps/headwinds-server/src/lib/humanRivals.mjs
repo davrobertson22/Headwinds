@@ -39,7 +39,7 @@ import { fleetCounts, bookingsFromStates, sumBookings, minusBookings } from '@ta
 import { netProfitOf } from '@tailwinds/engine/utils/standings.js';
 import { MARKET_DEV_VERSION } from '@tailwinds/engine/models/marketDev.js';
 import { isGateScarcity, buildGateMarketViews } from './gateService.mjs';
-import { logoHashOf, logoPathOf, tailPathOf } from './logoColumn.mjs';
+import { logoHashOf, logoPathOf, tailPathOf, liveryHashesOf, liveryPathsOf } from './logoColumn.mjs';
 import { poolSharesFor, poolSummary, poolKeyOf } from './marketService.mjs';
 import { joinReport } from './reportColumn.mjs';
 
@@ -478,6 +478,13 @@ export function toHumanCompetitor(airlineRow, { allianceId = null, allianceName 
     ...((() => {
       const path = tailPathOf(airlineRow.id, airlineRow.tailHash ?? logoHashOf(airlineRow.customTail));
       return path ? { customTail: path } : {};
+    })()),
+    // Uploaded liveries: one URL per template (routes/logos.mjs /liveries),
+    // from the per-image hashes — the SQL projection's `liveryHashes`, or a
+    // full row's column hashed here. Never the bytes.
+    ...((() => {
+      const paths = liveryPathsOf(airlineRow.id, airlineRow.liveryHashes ?? liveryHashesOf(airlineRow.customLiveries));
+      return paths ? { customLiveries: paths } : {};
     })()),
     baseQualityScore: qualityOf(s),
     cash: Math.round(s.cash ?? 0),
@@ -1106,7 +1113,7 @@ export const RIVAL_STATS_FIELDS = ['sharePrice'];
 // Keys the rival path provably never reads, removed outright. customLogo is the
 // player's uploaded logo payload — rivals get a URL to it (logoHash below,
 // lib/logoColumn.mjs RIVALS), never the bytes.
-export const RIVAL_DROPPED_KEYS = ['customLogo', 'customTail'];
+export const RIVAL_DROPPED_KEYS = ['customLogo', 'customTail', 'customLiveries'];
 
 // Element projector shared by the twin's three array trims. Mirrors the SQL's
 // jsonb_build_object over jsonb_array_elements: any non-object element (scalar,
@@ -1158,8 +1165,8 @@ export async function loadRivalRows(prisma, worldId) {
       // against ADMIN_EMAILS here; payloads carry booleans.
       include: { account: { select: { isOG: true, isSupporter: true, email: true } } },
     });
-    return rows.map(({ customLogo, customTail, report, ...r }) => ({
-      ...r, logoHash: logoHashOf(customLogo), tailHash: logoHashOf(customTail),
+    return rows.map(({ customLogo, customTail, customLiveries, report, ...r }) => ({
+      ...r, logoHash: logoHashOf(customLogo), tailHash: logoHashOf(customTail), liveryHashes: liveryHashesOf(customLiveries),
       state: projectRivalState(joinReport(r.state, report)),
     }));
   }
@@ -1182,6 +1189,8 @@ export async function loadRivalRows(prisma, worldId) {
            acc.email AS "accountEmail",
            left(md5(a."customLogo"), 12) AS "logoHash",  -- = LOGO_HASH_LEN (lib/logoColumn.mjs); a literal, since a bound JS number may arrive as int8 and left() takes int4
            left(md5(a."customTail"), 12) AS "tailHash",
+           (SELECT jsonb_object_agg(e.key, left(md5(e.value), 12))
+              FROM jsonb_each_text(a."customLiveries"::jsonb) e) AS "liveryHashes",
            COALESCE(a."rivalState", public.rival_state_of(a.state)) AS state
       FROM "Airline" a
       JOIN "Account" acc ON acc.id = a."accountId"
