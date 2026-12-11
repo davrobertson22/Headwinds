@@ -46,7 +46,8 @@ console.log('\n── 1. Normalisation: every livery that leaves here is valid �
 
 await test('a full livery passes through lowercased', () => {
   const l = L.normalizeLivery({ fuselage: '#F5F7FA', tail: '#C8102E', engines: '#f5f7fa', cheatline: '#c8102e', style: 'swoosh', titles: '#15202f', logoOnTail: false, logoOnFuselage: true, titlesOn: true });
-  assert.deepEqual(l, { fuselage: '#f5f7fa', tail: '#c8102e', engines: '#f5f7fa', cheatline: '#c8102e', style: 'swoosh', titles: '#15202f', logoOnTail: false, logoOnFuselage: true, logoTile: false, titlesOn: true, tailDesign: 'solid', logoShape: null, tailLogoX: 0, tailLogoY: 0, tailLogoScale: 1 });
+  assert.deepEqual(l, { fuselage: '#f5f7fa', tail: '#c8102e', engines: '#f5f7fa', cheatline: '#c8102e', style: 'swoosh', titles: '#15202f', logoOnTail: false, logoOnFuselage: true, logoTile: false, titlesOn: true, tailDesign: 'solid', logoShape: null, tailLogoX: 0, tailLogoY: 0, tailLogoScale: 1,
+    belly: null, wings: null, stabs: null, stripe2: null, titleFont: 'sans', titleSize: 1, titleX: 0, titleY: 0, registration: '' });
 });
 await test('bad colours fall back; the tail and stripe fall back to the accent', () => {
   const l = L.normalizeLivery({ fuselage: 'red', tail: 'url(javascript:1)', style: 'graffiti', engines: 12 }, '#ff8c00');
@@ -414,6 +415,78 @@ await test('the editor offers download, upload and the count; a licensed templat
   assert.match(norebbo, /Upload painted livery/);
   const none = renderToString(React.createElement(LiveryEditor, { livery: {}, onChange: () => {} }));
   assert.doesNotMatch(none, /livery-upload/, 'no handler, no controls');
+});
+
+
+console.log('\n── 10. Editor upgrades: styles, parts, titles, presets, codes ──────');
+await test('new fields default to today\'s look and are clamped', () => {
+  const d = L.normalizeLivery({});
+  for (const k of ['belly', 'wings', 'stabs', 'stripe2']) assert.equal(d[k], null, `${k} follows its default`);
+  assert.deepEqual([d.titleFont, d.titleSize, d.titleX, d.titleY, d.registration], ['sans', 1, 0, 0, '']);
+  const x = L.normalizeLivery({ belly: 'nope', wings: '#ABC', titleFont: 'comic', titleSize: 9, titleX: -5, titleY: '0.3', registration: ' n123-tw!!longer ' });
+  assert.equal(x.belly, null); assert.equal(x.wings, '#aabbcc'); assert.equal(x.titleFont, 'sans');
+  assert.equal(x.titleSize, L.TITLE_SIZE_MAX); assert.equal(x.titleX, L.TITLE_X_MIN); assert.equal(x.titleY, 0.3);
+  assert.equal(x.registration, 'N123-TWLON');
+  for (const s of ['sweep', 'double', 'nose', 'gradient', 'fin-stripe']) {
+    assert.ok(L.LIVERY_STYLES.includes(s) && L.LIVERY_STYLE_LABELS[s], s);
+    assert.equal(L.normalizeLivery({ style: s }).style, s);
+  }
+});
+await test('every new field changes the cache key', () => {
+  const base = L.liveryKey({});
+  for (const patch of [{ belly: '#000000' }, { wings: '#000000' }, { stabs: '#000000' }, { stripe2: '#000000' }, { titleFont: 'serif' },
+    { titleSize: 1.2 }, { titleX: 0.1 }, { titleY: 0.1 }, { registration: 'N1' }]) {
+    assert.notEqual(L.liveryKey(patch), base, JSON.stringify(patch));
+  }
+});
+await test('a livery code round-trips, stays short, and refuses junk', () => {
+  const v = { tail: '#c8102e', cheatline: '#0b3d91', style: 'sweep', belly: '#15202f', titleFont: 'slab', titleX: 0.2, registration: 'G-TWAB' };
+  const code = L.liveryCode(v);
+  assert.match(code, /^LV1\.[A-Za-z0-9_-]+$/);
+  assert.ok(code.length < 220, `short enough to paste (${code.length})`);
+  assert.equal(L.liveryKey(L.parseLiveryCode(code)), L.liveryKey(v));
+  for (const bad of ['', 'hello', 'LV1.@@@', 'LV1.' + 'A'.repeat(5000), null, 7]) assert.equal(L.parseLiveryCode(bad), null, String(bad).slice(0, 12));
+  const forged = 'LV1.' + Buffer.from(JSON.stringify({ tail: 'javascript:1', style: 'x', extra: 'y' })).toString('base64url');
+  const f = L.parseLiveryCode(forged);
+  assert.equal(f.style, 'none'); assert.equal('extra' in f, false, 'only known fields survive');
+});
+await test('titlesLayout: the default spot is unchanged; moving shifts the name and the body logo together', () => {
+  const tpl = T.LIVERY_TEMPLATES['a330-200'];
+  const d = titlesLayout(tpl, L.normalizeLivery({}));
+  assert.equal(d.x0, tpl.titles.x0); assert.equal(d.x1, tpl.titles.x1); assert.equal(d.dy, 0);
+  const L0 = tpl.body.tailX - tpl.body.noseX, fh = tpl.body.belly - tpl.body.crown;
+  const m = titlesLayout(tpl, L.normalizeLivery({ titleX: 0.1, titleY: 0.2, logoOnFuselage: true }));
+  assert.ok(Math.abs(m.logo.x - (tpl.titles.x0 + 0.1 * L0)) < 1e-6, 'the logo moves along');
+  assert.ok(Math.abs(m.dy - 0.2 * fh) < 1e-6);
+  assert.ok(m.x0 > m.logo.x, 'the name still starts after the logo');
+  const far = titlesLayout(tpl, L.normalizeLivery({ titleX: L.TITLE_X_MAX, titleSize: L.TITLE_SIZE_MAX }));
+  assert.ok(far.x1 <= tpl.body.tailX - 1.2 * fh + 1e-6, 'the name never runs off the tail');
+});
+await test('the editor has undo/redo, the extra parts, a titles section and presets & sharing', async () => {
+  const LiveryEditor = (await import('../src/components/LiveryEditor.jsx')).default;
+  const html = renderToString(React.createElement(LiveryEditor, { livery: {}, onChange: () => {}, airlineName: 'Test Air' })).replaceAll('<!-- -->', '');
+  assert.match(html, /↶ Undo/); assert.match(html, /↷ Redo/);
+  for (const label of ['Underside', 'Wings', 'Stabilisers', 'Second stripe']) assert.ok(html.includes(`<label>${label}</label>`), label);
+  assert.match(html, /data-testid="livery-titles"/);
+  for (const f of Object.values(L.TITLE_FONT_LABELS)) assert.ok(html.includes(f), f);
+  assert.match(html, /aria-label="Title position along the body"/);
+  assert.match(html, /aria-label="Registration"/);
+  assert.match(html, /data-testid="livery-presets"/);
+  assert.match(html, /Save as preset/); assert.match(html, /Copy my code/);
+  for (const s of ['Sweep', 'Twin stripe', 'Nose band', 'Fade', 'Fin stripe']) assert.ok(html.includes(s), s);
+});
+await test('presets read back clean from storage, capped', async () => {
+  const { readPresets, MAX_PRESETS } = await import('../src/components/LiveryEditor.jsx');
+  const prev = globalThis.localStorage;
+  const mem = new Map();
+  globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  mem.set('livery_presets_v1', JSON.stringify([{ name: 'A', livery: { tail: '#C8102E', style: 'x' } }, { bad: 1 }, ...Array.from({ length: 20 }, (_, i) => ({ name: `P${i}`, livery: {} }))]));
+  const list = readPresets();
+  assert.equal(list.length, MAX_PRESETS);
+  assert.equal(list[0].livery.tail, '#c8102e'); assert.equal(list[0].livery.style, 'none');
+  mem.set('livery_presets_v1', 'not json');
+  assert.deepEqual(readPresets(), []);
+  globalThis.localStorage = prev;
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
