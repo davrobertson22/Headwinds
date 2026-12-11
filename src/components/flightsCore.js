@@ -81,6 +81,7 @@ export function bearingDeg(a, b) {
  */
 export function buildFlightPlan({
   id, group, color, tip = '', stops, legKm, weeklyFrequency, cruiseKmh, turnaroundH, startsH = null,
+  shape = 'narrow', size = 1,
 }) {
   const f = Math.floor(Number(weeklyFrequency) || 0);
   if (f <= 0 || !Array.isArray(stops) || stops.length < 2 || !(cruiseKmh > 0)) return null;
@@ -104,7 +105,7 @@ export function buildFlightPlan({
   const starts = Array.isArray(startsH) && startsH.length
     ? [...startsH].map(h => ((h % WEEK_HOURS) + WEEK_HOURS) % WEEK_HOURS).sort((a, b) => a - b)
     : null;
-  return { id, group, color, tip, legs, rotationH, slotH, phase, starts };
+  return { id, group, color, tip, legs, rotationH, slotH, phase, starts, shape, size };
 }
 
 /** Where along one rotation, `t` hours after it left: null while on the ground. */
@@ -166,6 +167,8 @@ export function planesGeoJSON(plans, weekHours, { tips = true } = {}) {
       type: 'Feature',
       properties: {
         id: plan.id, group: plan.group, color: plan.color, heading: pos.heading,
+        // Outline and size by aircraft class (planeShapes.js).
+        shape: plan.shape ?? 'narrow', size: plan.size ?? 1,
         ...(tips ? { tip: planeTipHtml(plan, pos) } : {}),
       },
       geometry: { type: 'Point', coordinates: [pos.lon, pos.lat] },

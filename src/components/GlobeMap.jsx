@@ -12,6 +12,7 @@ import { hubFinSize, tailAspect } from '../utils/hubFin.js';
 import {
   planesGeoJSON, planeWeekHours, planeRate, planeRefreshMs, planePosition, planeTipHtml,
 } from './flightsCore.js';
+import { PLANE_SHAPES, planeShapeImage } from './planeShapes.js';
 
 // ── Globe view of the Network map ─────────────────────────────────────────────
 // Same data as the flat map (RouteMap builds it, globeCore turns it into
@@ -98,36 +99,25 @@ export function globeLabelKey(airportsFc) {
 // from one timer loop at a cadence set by how fast things
 // actually move — a 1-week-a-day world redraws night every ~17 s.
 export const NIGHT_SIZE = 256;
+// One sprite per outline (planeShapes.js), each `${PLANE_ICON}-${shape}`.
 const PLANE_ICON = 'hw-plane';
+const planeIconId = (key) => `${PLANE_ICON}-${key}`;
 
-/** A top-down airliner pointing north, 64 px square (shown at 32 css px:
- *  pixelRatio 2), in the airline's livery: body colour for the fuselage and
- *  wings, tail colour for the fin — the same two colours the livery editor
- *  paints, so the planes on your routes match your paint (DEFAULT_PLANE_COLORS
- *  is the pre-livery white). */
+/** The airline's livery colours for the plane sprites: body colour for the
+ *  fuselage and wings, tail colour for the fin and tailplane — the same two
+ *  colours the livery editor paints, so the planes on your routes match your
+ *  paint (DEFAULT_PLANE_COLORS is the pre-livery white). */
 export const DEFAULT_PLANE_COLORS = { body: '#f4f8ff', fin: '#f4f8ff' };
-function planeIcon(colors = DEFAULT_PLANE_COLORS) {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const ctx = c.getContext('2d');
-  const right = [[32, 3], [35, 9], [35, 24], [61, 38], [61, 43], [35, 36], [35, 50], [45, 57], [45, 60], [32, 56]];
-  const left = right.slice(1, -1).reverse().map(([x, y]) => [64 - x, y]);
-  ctx.beginPath();
-  [...right, ...left].forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-  ctx.closePath();
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = 'rgba(2, 6, 18, 0.85)';
-  ctx.stroke();
-  ctx.fillStyle = colors.body;
-  ctx.fill();
-  // Tailplane in the fin colour: the rear sweep of the silhouette.
-  ctx.beginPath();
-  [[35, 50], [45, 57], [45, 60], [32, 56], [19, 60], [19, 57], [29, 50]].forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-  ctx.closePath();
-  ctx.fillStyle = colors.fin;
-  ctx.fill();
-  return ctx.getImageData(0, 0, 64, 64);
+// 128 px drawn at pixelRatio 4: 32 css px at icon-size 1, crisp on retina.
+const PLANE_PX = 128;
+const PLANE_RATIO = 4;
+function putPlaneIcons(map, colors = DEFAULT_PLANE_COLORS) {
+  for (const key of Object.keys(PLANE_SHAPES)) {
+    const img = planeShapeImage(key, colors, PLANE_PX);
+    const id = planeIconId(key);
+    if (map.hasImage(id)) map.updateImage(id, img);
+    else map.addImage(id, img, { pixelRatio: PLANE_RATIO });
+  }
 }
 
 function addLayers(map, nightCanvas, planeColors) {
@@ -193,17 +183,21 @@ function addLayers(map, nightCanvas, planeColors) {
              'circle-stroke-color': ['case', spoke, '#bfe0ff', '#fff3c4'],
              'circle-stroke-width': 1.5, 'circle-pitch-alignment': 'map' } });
 
-  // Planes: a soft glow in the line's colour under a white airliner turned to
+  // Planes: a soft glow in the line's colour under the aircraft's outline turned to
   // its heading and laid flat on the globe.
-  if (!map.hasImage(PLANE_ICON)) map.addImage(PLANE_ICON, planeIcon(planeColors), { pixelRatio: 2 });
+  putPlaneIcons(map, planeColors);
   map.addLayer({ id: 'planes-glow', type: 'circle', source: 'planes',
     paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 6, 6, 12],
              'circle-color': ['get', 'color'], 'circle-blur': 1, 'circle-opacity': 0.55,
              'circle-pitch-alignment': 'map' } });
   map.addLayer({ id: 'planes', type: 'symbol', source: 'planes',
     layout: {
-      'icon-image': PLANE_ICON,
-      'icon-size': ['interpolate', ['linear'], ['zoom'], 0, 0.42, 3, 0.6, 6, 0.9],
+      // Each plane in its class's outline, sized by the aircraft (planeShapes.js).
+      'icon-image': ['concat', `${PLANE_ICON}-`, ['coalesce', ['get', 'shape'], 'narrow']],
+      'icon-size': ['interpolate', ['linear'], ['zoom'],
+        0, ['*', 0.42, ['coalesce', ['get', 'size'], 1]],
+        3, ['*', 0.6, ['coalesce', ['get', 'size'], 1]],
+        6, ['*', 0.9, ['coalesce', ['get', 'size'], 1]]],
       'icon-rotate': ['get', 'heading'],
       'icon-rotation-alignment': 'map',
       'icon-pitch-alignment': 'map',
@@ -395,11 +389,11 @@ export default function GlobeMap({
     } catch { /* style not ready */ }
   }, [loaded, basemap]);
 
-  // Livery change → repaint the plane sprite in place (no layer rebuild).
+  // Livery change → repaint the plane sprites in place (no layer rebuild).
   useEffect(() => {
     const map = mapRef.current;
-    if (!loaded || !map || !map.hasImage(PLANE_ICON)) return;
-    try { map.updateImage(PLANE_ICON, planeIcon(planeColors)); } catch { /* style not ready */ }
+    if (!loaded || !map || !map.hasImage(planeIconId('narrow'))) return;
+    try { putPlaneIcons(map, planeColors); } catch { /* style not ready */ }
   }, [loaded, planeColors?.body, planeColors?.fin]);
 
   // 2. Data → sources, plus HTML code labels (no glyph server needed).

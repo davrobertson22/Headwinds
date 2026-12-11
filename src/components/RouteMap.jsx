@@ -27,6 +27,7 @@ import { ROUTE_WIDTH_KEY, routeWidthFactors } from '../utils/routeWidth.js';
 import { ROUTE_COLOUR_KEY, LF_BANDS, loadFactorColor, normalizeColourMode } from '../utils/routeColour.js';
 import { hubFinMarkup, hubFinSize, tailAspect } from '../utils/hubFin.js';
 import { buildFlightPlan } from './flightsCore.js';
+import { planeShapeOf, planeSizeOf } from './planeShapes.js';
 import { airlineWeeks, scheduleInputsOf } from '../models/schedule.js';
 // Geometry, the Leaflet loader, the basemap and the palette are shared with the
 // Rivals tab's map — see mapCore.js for why they live in one place.
@@ -182,6 +183,7 @@ export function tailFlightPlans({ groups = [], cargoGroups = [], fleet = [], mon
       cruiseKmh: cruiseSpeedKmh(type),
       turnaroundH: turnaroundHours(type, r),
       startsH,
+      shape: planeShapeOf(type), size: planeSizeOf(type),
     });
     if (plan) plans.push(plan);
   };
