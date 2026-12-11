@@ -555,8 +555,10 @@ for (const f of readdirSync(SRC)) {
 // Static asset trees that ship as-is. The loop above takes top-level files
 // only (the shared pages and icons); these directories are copied whole.
 //   tiles/bluemarble/ — the self-hosted NASA satellite basemap (mapCore.js).
-// tiles/ is the satellite map; img/guide/ holds the screenshots in the guide pages.
-const ASSET_DIRS = ['tiles', 'img'];
+// tiles/ is the satellite map; img/guide/ holds the screenshots in the guide pages;
+// livery/ is the aircraft side views the livery editor paints (engine
+// data/liveryTemplatesPack.js) — without it every template 404s.
+const ASSET_DIRS = ['tiles', 'img', 'livery'];
 let assetFiles = 0;
 for (const d of ASSET_DIRS) {
   if (d === 'tiles' && process.argv.includes('--no-tiles')) continue; // 5,000 map tiles no page check needs

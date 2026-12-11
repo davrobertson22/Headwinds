@@ -29,7 +29,7 @@ async function test(name, fn) {
 }
 
 const L = await import('../packages/engine/src/data/livery.js');
-const { existsSync } = await import('node:fs');
+const { existsSync, readFileSync } = await import('node:fs');
 const T = await import('../packages/engine/src/data/liveryTemplates.js');
 const awaitedAircraft = await import('../packages/engine/src/data/aircraft.js');
 const { AIRCRAFT_TYPES } = awaitedAircraft;
@@ -185,6 +185,11 @@ await test('every template has the parts and landmarks the painter needs', () =>
     assert.ok(tpl.titles.x0 < tpl.titles.x1, `${tpl.id}: titles span`);
     assert.ok(tpl.logo.size > 0 && tpl.logo.cx < W && tpl.logo.cy < H, `${tpl.id}: logo box`);
   }
+});
+await test('the web build ships the template artwork (public/livery is an asset dir)', () => {
+  const src = readFileSync(new URL('./headwinds-public.mjs', import.meta.url), 'utf8');
+  const m = src.match(/const ASSET_DIRS = \[([^\]]*)\]/);
+  assert.ok(m && /'livery'/.test(m[1]), 'headwinds-public.mjs copies public/livery into the site');
 });
 await test('community templates paint only aircraft the game has, one template per type', () => {
   const ids = new Set(AIRCRAFT_TYPES.map(t => t.id));
