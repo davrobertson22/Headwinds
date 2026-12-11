@@ -64,6 +64,7 @@ function partMap(spec, w, h, s, partsImg) {
 /** Draw the livery's style shapes (cheatline, swoosh …) into the paint layer. */
 function drawStyle(p, livery, spec, s, w, h) {
   const b = spec.body;
+  const pin = livery.stripe2 ?? livery.tail;     // second stripe / pinstripe colour
   const X = x => x * s, Y = y => y * s;
   const fh = b.belly - b.crown;
   const wy = (b.windowTop + b.windowBottom) / 2;
@@ -72,7 +73,7 @@ function drawStyle(p, livery, spec, s, w, h) {
     case 'classic':
       p.fillStyle = livery.cheatline;
       p.fillRect(0, Y(wy - 0.12 * fh), w, 0.26 * fh * s);
-      p.fillStyle = livery.tail;
+      p.fillStyle = pin;
       p.fillRect(0, Y(wy - 0.17 * fh), w, 0.04 * fh * s);
       break;
     case 'belly': {
@@ -89,7 +90,7 @@ function drawStyle(p, livery, spec, s, w, h) {
       p.lineTo(X(b.tailX + 300), Y(b.belly + 400));
       p.lineTo(X(b.noseX - 50), Y(b.belly + 400));
       p.closePath(); p.fill();
-      p.strokeStyle = livery.tail; p.lineWidth = 0.06 * fh * s;
+      p.strokeStyle = pin; p.lineWidth = 0.06 * fh * s;
       curve(); p.stroke();
       break;
     }
@@ -101,7 +102,7 @@ function drawStyle(p, livery, spec, s, w, h) {
       p.lineTo(X(b.tailX + 300), Y(b.crown - 1.5 * fh));
       p.lineTo(X(b.tailX + 300), Y(b.belly + 300));
       p.closePath(); p.fill();
-      p.strokeStyle = livery.tail; p.lineWidth = 0.09 * fh * s;
+      p.strokeStyle = pin; p.lineWidth = 0.09 * fh * s;
       p.beginPath();
       p.moveTo(X(b.noseX + 0.22 * L), Y(b.belly + 300));
       p.bezierCurveTo(X(b.noseX + 0.47 * L), Y(b.belly - 0.2 * fh), X(b.noseX + 0.64 * L), Y(b.crown + 0.2 * fh), X(b.tailX - 1.4 * fh), Y(b.crown - 0.8 * fh));
@@ -112,7 +113,7 @@ function drawStyle(p, livery, spec, s, w, h) {
       p.fillRect(0, Y(b.crown + 0.62 * fh), w, h);
       p.fillStyle = livery.cheatline;                                 // window band
       p.fillRect(0, Y(wy - 0.16 * fh), w, 0.32 * fh * s);
-      p.fillStyle = livery.tail;                                      // pinstripes
+      p.fillStyle = pin;                                              // pinstripes
       p.fillRect(0, Y(wy - 0.2 * fh), w, 0.03 * fh * s);
       p.fillRect(0, Y(wy + 0.17 * fh), w, 0.03 * fh * s);
       break;
@@ -125,8 +126,73 @@ function drawStyle(p, livery, spec, s, w, h) {
       p.lineTo(X(b.tailX + 400), Y(b.crown - 2 * fh));
       p.closePath(); p.fill();
       break;
+    case 'sweep': {
+      // The tail colour sweeps down off the fin and runs forward along the
+      // underside, ending in a point under the forward fuselage.
+      p.fillStyle = livery.cheatline;
+      p.beginPath();
+      p.moveTo(X(b.tailX - 3.4 * fh), Y(b.crown - 2 * fh));
+      p.bezierCurveTo(X(b.tailX - 2.9 * fh), Y(b.crown + 0.55 * fh), X(b.noseX + 0.55 * L), Y(b.crown + 0.62 * fh), X(b.noseX + 0.18 * L), Y(b.belly + 0.05 * fh));
+      p.lineTo(X(b.noseX + 0.18 * L), Y(b.belly + 400));
+      p.lineTo(X(b.tailX + 400), Y(b.belly + 400));
+      p.lineTo(X(b.tailX + 400), Y(b.crown - 2 * fh));
+      p.closePath(); p.fill();
+      p.strokeStyle = pin; p.lineWidth = 0.05 * fh * s;
+      p.beginPath();
+      p.moveTo(X(b.tailX - 3.6 * fh), Y(b.crown - 2 * fh));
+      p.bezierCurveTo(X(b.tailX - 3.1 * fh), Y(b.crown + 0.48 * fh), X(b.noseX + 0.55 * L), Y(b.crown + 0.55 * fh), X(b.noseX + 0.15 * L), Y(b.belly + 0.05 * fh));
+      p.stroke();
+      break;
+    }
+    case 'double':
+      // Two stripes along the body: the main one just under the windows, a
+      // thinner one in the second colour under it.
+      p.fillStyle = livery.cheatline;
+      p.fillRect(0, Y(b.windowBottom + 0.04 * fh), w, 0.13 * fh * s);
+      p.fillStyle = pin;
+      p.fillRect(0, Y(b.windowBottom + 0.22 * fh), w, 0.07 * fh * s);
+      break;
+    case 'nose': {
+      // The nose painted back to just behind the cockpit, with a curved edge.
+      const x1 = b.noseX + 0.085 * L;
+      p.fillStyle = livery.cheatline;
+      p.beginPath();
+      p.moveTo(X(b.noseX - 50), Y(b.crown - fh));
+      p.lineTo(X(x1 + 0.35 * fh), Y(b.crown - fh));
+      p.bezierCurveTo(X(x1 - 0.2 * fh), Y(b.crown + 0.3 * fh), X(x1 + 0.3 * fh), Y(b.belly - 0.2 * fh), X(x1 - 0.25 * fh), Y(b.belly + fh));
+      p.lineTo(X(b.noseX - 50), Y(b.belly + fh));
+      p.closePath(); p.fill();
+      p.strokeStyle = pin; p.lineWidth = 0.05 * fh * s;
+      p.beginPath();
+      p.moveTo(X(x1 + 0.45 * fh), Y(b.crown - fh));
+      p.bezierCurveTo(X(x1 - 0.1 * fh), Y(b.crown + 0.3 * fh), X(x1 + 0.4 * fh), Y(b.belly - 0.2 * fh), X(x1 - 0.15 * fh), Y(b.belly + fh));
+      p.stroke();
+      break;
+    }
+    case 'gradient': {
+      // The body fades from its own colour to the stripe colour towards the tail.
+      const g = p.createLinearGradient(X(b.noseX + 0.3 * L), 0, X(b.tailX - 0.5 * fh), 0);
+      g.addColorStop(0, livery.fuselage);
+      g.addColorStop(1, livery.cheatline);
+      p.fillStyle = g;
+      p.fillRect(0, 0, w, h);
+      break;
+    }
     default: break;
   }
+}
+
+// Fin stripe: a diagonal band across the fin (stamped after the fin colour,
+// only where the part map says fin). Returns the band as a path builder.
+function finStripePath(p, spec, s, offset, width) {
+  const b = spec.body, fh = b.belly - b.crown;
+  const X = x => x * s, Y = y => y * s;
+  const ax = b.tailX - 2.6 * fh + offset * fh, ay = b.crown;
+  const bx = b.tailX + 0.4 * fh + offset * fh, by = b.crown - 2.4 * fh;
+  p.beginPath();
+  p.moveTo(X(ax), Y(ay)); p.lineTo(X(bx), Y(by));
+  p.lineTo(X(bx + width * fh), Y(by)); p.lineTo(X(ax + width * fh), Y(ay));
+  p.closePath();
 }
 
 /**
@@ -136,9 +202,30 @@ function drawStyle(p, livery, spec, s, w, h) {
  *   → { logo: { x, y, size } | null, x0, x1 }
  */
 export function titlesLayout(spec, livery) {
-  const t = spec.titles, f = spec.fuselageLogo;
-  if (!livery?.logoOnFuselage || !f) return { logo: null, x0: t.x0, x1: t.x1 };
-  return { logo: { x: t.x0, y: f.cy - f.size / 2, size: f.size }, x0: t.x0 + f.size + f.gap, x1: t.x1 };
+  const t = spec.titles, f = spec.fuselageLogo, b = spec.body;
+  // The player's placement (data/livery.js titleX / titleY / titleSize):
+  // the name and the body logo move together. 0 / 0 / 1 is the template's
+  // own spot, so a livery saved before these existed lays out as it did.
+  const L = b.tailX - b.noseX, fh = b.belly - b.crown;
+  const dx = (livery?.titleX ?? 0) * L, dy = (livery?.titleY ?? 0) * fh;
+  const k = livery?.titleSize ?? 1;
+  const x0 = t.x0 + dx;
+  const x1 = Math.min(t.x0 + dx + (t.x1 - t.x0) * k, b.tailX - 1.2 * fh);
+  if (!livery?.logoOnFuselage || !f) return { logo: null, x0, x1, dy, k };
+  const size = f.size * k;
+  return { logo: { x: x0, y: f.cy - size / 2 + dy, size }, x0: x0 + size + f.gap * k, x1, dy, k };
+}
+
+// CSS font for each TITLE_FONTS value (data/livery.js). `base` is the game's
+// own sans stack, passed in so Headwinds and Tailwinds keep their UI font.
+function titleFontCss(font, px, base) {
+  switch (font) {
+    case 'serif':  return `700 ${px}px Georgia, 'Times New Roman', serif`;
+    case 'slab':   return `700 ${px}px Rockwell, 'Roboto Slab', 'Courier New', serif`;
+    case 'italic': return `italic 800 ${px}px ${base}`;
+    case 'wide':   return `800 ${px}px ${base}`;
+    default:       return `700 ${px}px ${base}`;
+  }
 }
 
 // Trace a logo outline (LOGO_SHAPES) for a box at (x, y), sz square.
@@ -200,30 +287,67 @@ export function paintLivery(template, liveryIn, { width = 1200, titles = '', log
   const pc = document.createElement('canvas'); pc.width = w; pc.height = h;
   const p = pc.getContext('2d', { willReadFrequently: true });
   p.fillStyle = livery.fuselage; p.fillRect(0, 0, w, h);
+  if (livery.belly) {                            // lower fuselage in its own colour
+    p.fillStyle = livery.belly;
+    p.fillRect(0, (b.crown + 0.64 * (b.belly - b.crown)) * s, w, h);
+  }
   drawStyle(p, livery, spec, s, w, h);
 
   const name = livery.titlesOn ? String(titles ?? '').trim() : '';
   const lay = titlesLayout(spec, livery);
   if (name) {
     const band = (b.windowTop - b.crown) * s;
-    const maxW = (lay.x1 - lay.x0) * s;
-    let fs = band * 0.55;
-    p.font = `700 ${fs}px ${fontFamily}`;
+    const maxW = Math.max(1, (lay.x1 - lay.x0) * s);
+    let fs = band * 0.55 * lay.k;
+    p.font = titleFontCss(livery.titleFont, fs, fontFamily);
+    if (livery.titleFont === 'wide' && 'letterSpacing' in p) p.letterSpacing = `${(fs * 0.12).toFixed(1)}px`;
     const tw = p.measureText(name).width;
-    if (tw > maxW) { fs *= maxW / tw; p.font = `700 ${fs}px ${fontFamily}`; }
+    if (tw > maxW) { fs *= maxW / tw; p.font = titleFontCss(livery.titleFont, fs, fontFamily); }
+    if (livery.titleFont === 'wide' && 'letterSpacing' in p) p.letterSpacing = `${(fs * 0.12).toFixed(1)}px`;
     p.fillStyle = livery.titles;
     p.textBaseline = 'alphabetic';
-    p.fillText(name, lay.x0 * s, b.crown * s + band * 0.38 + fs * 0.36);
+    p.fillText(name, lay.x0 * s, (b.crown + lay.dy) * s + band * 0.38 + fs * 0.36);
+    if ('letterSpacing' in p) p.letterSpacing = '0px';
+  }
+  // Registration on the rear fuselage, small. Its colour follows the paint
+  // under it (ink on light, white on dark), so a dark tail sweep or a dark
+  // body never swallows it.
+  if (livery.registration) {
+    const fh = b.belly - b.crown;
+    const rs = 0.15 * fh * s;
+    const rx = (b.tailX - 1.25 * fh) * s, ry = (b.crown + 0.42 * fh) * s;
+    const px = p.getImageData(Math.max(0, Math.min(w - 1, Math.round(rx - rs))), Math.max(0, Math.min(h - 1, Math.round(ry - rs * 0.4))), 1, 1).data;
+    p.font = `700 ${rs}px ${fontFamily}`;
+    p.fillStyle = 0.299 * px[0] + 0.587 * px[1] + 0.114 * px[2] < 140 ? '#f5f7fa' : '#15202f';
+    p.textAlign = 'right';
+    p.textBaseline = 'alphabetic';
+    p.fillText(livery.registration, rx, ry);
+    p.textAlign = 'left';
   }
 
   const P = p.getImageData(0, 0, w, h);
   const pd = P.data;
-  const finC = hexRgb(livery.tail), engC = hexRgb(livery.engines), wingC = hexRgb(WING_GREY);
+  const finC = hexRgb(livery.tail), engC = hexRgb(livery.engines), wingC = hexRgb(livery.wings ?? WING_GREY);
+  const stabC = hexRgb(livery.stabs ?? livery.tail);
   for (let i = 0, j = 0; i < parts.length; i++, j += 4) {
     const id = parts[i];
-    if (id === PART.fin || id === PART.stab || id === PART.winglet) { pd[j] = finC[0]; pd[j + 1] = finC[1]; pd[j + 2] = finC[2]; }
+    if (id === PART.fin || id === PART.winglet) { pd[j] = finC[0]; pd[j + 1] = finC[1]; pd[j + 2] = finC[2]; }
+    else if (id === PART.stab) { pd[j] = stabC[0]; pd[j + 1] = stabC[1]; pd[j + 2] = stabC[2]; }
     else if (id === PART.engine) { pd[j] = engC[0]; pd[j + 1] = engC[1]; pd[j + 2] = engC[2]; }
     else if (id === PART.wing) { pd[j] = wingC[0]; pd[j + 1] = wingC[1]; pd[j + 2] = wingC[2]; }
+  }
+  // Fin stripe: a diagonal band (and a thin second-colour line beside it)
+  // painted only on fin pixels, under the logo.
+  if (livery.style === 'fin-stripe') {
+    const sc = document.createElement('canvas'); sc.width = w; sc.height = h;
+    const sx = sc.getContext('2d', { willReadFrequently: true });
+    sx.fillStyle = livery.cheatline; finStripePath(sx, spec, s, 0, 0.55); sx.fill();
+    sx.fillStyle = livery.stripe2 ?? livery.fuselage; finStripePath(sx, spec, s, 0.62, 0.14); sx.fill();
+    const S = sx.getImageData(0, 0, w, h).data;
+    for (let i = 0, j = 0; i < parts.length; i++, j += 4) {
+      if (parts[i] !== PART.fin || !S[j + 3]) continue;
+      pd[j] = S[j]; pd[j + 1] = S[j + 1]; pd[j + 2] = S[j + 2];
+    }
   }
   // Fin logo: drawn on its own layer, then blended in only where the part
   // map says fin — whatever runs past the fin's edge (or behind the

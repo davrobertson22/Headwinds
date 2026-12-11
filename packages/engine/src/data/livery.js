@@ -33,11 +33,31 @@
 //   (Discord, VodkaOnFire 2026-11-14: transparent PNGs straight on the paint,
 //   a round shape, and X/Y/size so only part of the logo shows on the tail.)
 
-export const LIVERY_STYLES = ['none', 'classic', 'belly', 'swoosh', 'retro', 'tail-wrap'];
+export const LIVERY_STYLES = ['none', 'classic', 'belly', 'swoosh', 'retro', 'tail-wrap', 'sweep', 'double', 'nose', 'gradient', 'fin-stripe'];
 
 export const LIVERY_STYLE_LABELS = {
   none: 'Plain', classic: 'Cheatline', belly: 'Belly', swoosh: 'Swoosh', retro: 'Retro', 'tail-wrap': 'Tail wrap',
+  sweep: 'Sweep', double: 'Twin stripe', nose: 'Nose band', gradient: 'Fade', 'fin-stripe': 'Fin stripe',
 };
+
+// Fonts for the airline name on the fuselage (liveryPaint.js TITLE_FONT_CSS).
+export const TITLE_FONTS = ['sans', 'serif', 'slab', 'italic', 'wide'];
+export const TITLE_FONT_LABELS = { sans: 'Modern', serif: 'Classic', slab: 'Slab', italic: 'Italic', wide: 'Wide' };
+
+// Name placement: titleX moves it along the body (fractions of the fuselage
+// length, + towards the tail), titleY down from the titles band (fractions of
+// the fuselage depth), titleSize scales the lettering.
+export const TITLE_X_MIN = -0.2, TITLE_X_MAX = 0.6;
+export const TITLE_Y_MIN = -0.15, TITLE_Y_MAX = 0.8;
+export const TITLE_SIZE_MIN = 0.5, TITLE_SIZE_MAX = 1.8;
+
+// The registration painted on the rear fuselage: capitals, digits and
+// hyphens, at most this long ('' paints none).
+export const REGISTRATION_MAX = 10;
+export function normalizeRegistration(v) {
+  if (typeof v !== 'string') return '';
+  return v.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, REGISTRATION_MAX);
+}
 
 // The tail logo's design (TailFin.jsx): how the accent sits on the flat fin.
 export const TAIL_DESIGNS = ['solid', 'stripe', 'stripes', 'swoosh', 'split'];
@@ -73,6 +93,18 @@ export const DEFAULT_LIVERY = Object.freeze({
   tailLogoX:  0,
   tailLogoY:  0,
   tailLogoScale: 1,
+  // Optional part colours: null follows the default (belly → fuselage,
+  // wings → light grey, stabilisers → tail, second stripe → tail), so a
+  // livery saved before these existed paints exactly as it did.
+  belly:      null,
+  wings:      null,
+  stabs:      null,
+  stripe2:    null,
+  titleFont:  'sans',
+  titleSize:  1,
+  titleX:     0,
+  titleY:     0,
+  registration: '',
 });
 
 // A finite number clamped to [lo, hi] and rounded to 2 dp; anything else → d.
@@ -113,6 +145,7 @@ export function normalizeLivery(raw, accent) {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   const acc = normalizeHex(accent) ?? DEFAULT_LIVERY.tail;
   const col = (v, d) => normalizeHex(v) ?? d;
+  const opt = (v) => normalizeHex(v);           // null = follow the default
   return {
     fuselage:   col(src.fuselage,  DEFAULT_LIVERY.fuselage),
     tail:       col(src.tail,      acc),
@@ -129,6 +162,15 @@ export function normalizeLivery(raw, accent) {
     tailLogoX:  clampNum(src.tailLogoX, -TAIL_LOGO_OFFSET_MAX, TAIL_LOGO_OFFSET_MAX, 0),
     tailLogoY:  clampNum(src.tailLogoY, -TAIL_LOGO_OFFSET_MAX, TAIL_LOGO_OFFSET_MAX, 0),
     tailLogoScale: clampNum(src.tailLogoScale, TAIL_LOGO_SCALE_MIN, TAIL_LOGO_SCALE_MAX, 1),
+    belly:      opt(src.belly),
+    wings:      opt(src.wings),
+    stabs:      opt(src.stabs),
+    stripe2:    opt(src.stripe2),
+    titleFont:  TITLE_FONTS.includes(src.titleFont) ? src.titleFont : DEFAULT_LIVERY.titleFont,
+    titleSize:  clampNum(src.titleSize, TITLE_SIZE_MIN, TITLE_SIZE_MAX, 1),
+    titleX:     clampNum(src.titleX, TITLE_X_MIN, TITLE_X_MAX, 0),
+    titleY:     clampNum(src.titleY, TITLE_Y_MIN, TITLE_Y_MAX, 0),
+    registration: normalizeRegistration(src.registration),
   };
 }
 
@@ -195,5 +237,45 @@ export function liveryFor(state) {
 /** Stable key for caches: the livery's fields in a fixed order. */
 export function liveryKey(livery) {
   const l = normalizeLivery(livery, livery?.tail);
-  return [l.fuselage, l.tail, l.engines, l.cheatline, l.style, l.titles, l.logoOnTail ? 1 : 0, l.titlesOn ? 1 : 0, l.logoOnFuselage ? 1 : 0, l.logoTile ? 1 : 0, l.tailDesign, l.logoShape ?? '', l.tailLogoX, l.tailLogoY, l.tailLogoScale].join('|');
+  return [l.fuselage, l.tail, l.engines, l.cheatline, l.style, l.titles, l.logoOnTail ? 1 : 0, l.titlesOn ? 1 : 0, l.logoOnFuselage ? 1 : 0, l.logoTile ? 1 : 0, l.tailDesign, l.logoShape ?? '', l.tailLogoX, l.tailLogoY, l.tailLogoScale,
+    l.belly ?? '', l.wings ?? '', l.stabs ?? '', l.stripe2 ?? '', l.titleFont, l.titleSize, l.titleX, l.titleY, l.registration].join('|');
+}
+
+// ── Livery codes: copy a scheme, paste it into another airline or game ─────
+// 'LV1.' + base64url of the normalised livery as JSON. Decoding goes back
+// through normalizeLivery, so a code can never carry anything else.
+const CODE_PREFIX = 'LV1.';
+
+function b64urlEncode(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function b64urlDecode(s) {
+  const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/'));
+  return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+}
+
+/** The shareable code for a livery. */
+export function liveryCode(livery) {
+  // Only what differs from the default (tail and stripe always: their default
+  // is the airline's own colour), so the code stays short enough to paste.
+  const l = normalizeLivery(livery, livery?.tail);
+  const out = {};
+  for (const [k, v] of Object.entries(l)) {
+    if (k === 'tail' || k === 'cheatline' || v !== DEFAULT_LIVERY[k]) out[k] = v;
+  }
+  return CODE_PREFIX + b64urlEncode(JSON.stringify(out));
+}
+
+/** A pasted code → a livery, or null when it isn't one. */
+export function parseLiveryCode(code) {
+  if (typeof code !== 'string') return null;
+  const s = code.trim();
+  if (!s.startsWith(CODE_PREFIX) || s.length > 4000) return null;
+  try {
+    const raw = JSON.parse(b64urlDecode(s.slice(CODE_PREFIX.length)));
+    return isLiveryShaped(raw) ? normalizeLivery(raw, raw.tail) : null;
+  } catch { return null; }
 }
