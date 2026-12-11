@@ -1,4 +1,4 @@
-// Paints an airline livery onto a licensed all-white aircraft template.
+// Paints an airline livery onto an all-white aircraft template.
 //
 // The template is a flattened PNG (white aircraft, grey shading, dark windows,
 // transparent background — data/liveryTemplates.js). Recolouring is the
@@ -28,14 +28,27 @@ function tracePoly(ctx, pts, s) {
   ctx.closePath();
 }
 
-// Part map per (template, width), cached: a Uint8Array of PART ids.
+// Part map per (template, width), cached: a Uint8Array of PART ids. Built
+// from the template's part-map image when it has one (spec.parts is its URL;
+// red channel = part id, scaled without smoothing so ids never blend), else
+// from its polygons.
 const partCache = new Map();
-function partMap(spec, w, h, s) {
+function partMap(spec, w, h, s, partsImg) {
   const key = `${spec.id}@${w}`;
   const hit = partCache.get(key);
   if (hit) return hit;
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const ctx = c.getContext('2d', { willReadFrequently: true });
+  if (partsImg) {
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(partsImg, 0, 0, w, h);
+    const d = ctx.getImageData(0, 0, w, h).data;
+    const out = new Uint8Array(w * h);
+    for (let i = 0, j = 0; i < out.length; i++, j += 4) out[i] = d[j] <= 5 ? d[j] : 0;
+    if (partCache.size > 24) partCache.delete(partCache.keys().next().value);
+    partCache.set(key, out);
+    return out;
+  }
   for (const name of DRAW_ORDER) {
     ctx.fillStyle = `rgb(${PART[name]},0,0)`;
     for (const p of spec.parts[name] ?? []) { tracePoly(ctx, p, s); ctx.fill(); }
@@ -167,7 +180,7 @@ function drawLogo(ctx, img, x, y, sz, clip) {
  * Returns an HTMLCanvasElement.
  */
 export function paintLivery(template, liveryIn, { width = 1200, titles = '', logo = null, bodyLogo = logo, logoClip = null, fontFamily = 'Inter, system-ui, -apple-system, sans-serif' } = {}) {
-  const { img, spec } = template;
+  const { img, spec, partsImg = null } = template;
   const livery = normalizeLivery(liveryIn, liveryIn?.tail);
   const s = width / spec.size[0];
   const w = Math.max(1, Math.round(spec.size[0] * s)), h = Math.max(1, Math.round(spec.size[1] * s));
@@ -180,7 +193,7 @@ export function paintLivery(template, liveryIn, { width = 1200, titles = '', log
   const td = tctx.getImageData(0, 0, w, h).data;
 
   // 2. Part ids.
-  const parts = partMap(spec, w, h, s);
+  const parts = partMap(spec, w, h, s, partsImg);
 
   // 3. Flat paint layer: base fuselage colour, style shapes, titles, then the
   // other parts' colours stamped in by part id, then the logo.
@@ -268,16 +281,24 @@ export function paintLivery(template, liveryIn, { width = 1200, titles = '', log
 }
 
 // ── Template loading (one decode per template, shared) ─────────────────────
+// A template is its artwork plus, for the community templates, the part-map
+// image (spec.parts as a URL); polygon templates have no second image.
 const templateLoads = new Map();
+function loadImage(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`Could not load livery template ${url}`));
+    img.src = url;
+  });
+}
 export function loadLiveryTemplate(spec) {
   if (!templateLoads.has(spec.id)) {
-    templateLoads.set(spec.id, new Promise((resolve, reject) => {
-      const img = new Image();
-      img.decoding = 'async';
-      img.onload = () => resolve({ img, spec });
-      img.onerror = () => { templateLoads.delete(spec.id); reject(new Error(`Could not load livery template ${spec.url}`)); };
-      img.src = spec.url;
-    }));
+    const p = Promise.all([loadImage(spec.url), typeof spec.parts === 'string' ? loadImage(spec.parts) : null])
+      .then(([img, partsImg]) => ({ img, partsImg, spec }));
+    p.catch(() => templateLoads.delete(spec.id));
+    templateLoads.set(spec.id, p);
   }
   return templateLoads.get(spec.id);
 }

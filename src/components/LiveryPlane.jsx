@@ -3,10 +3,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import * as LogoModule from './AirlineLogo.jsx';
 import { liveryKey, liveryNeedsLogo, normalizeLivery, effectiveLogoShape } from '../data/livery.js';
 import { markColorOn } from '../utils/logoBranding.js';
-import { liveryTemplateFor, getLiveryTemplate, DEFAULT_LIVERY_TEMPLATE } from '../data/liveryTemplates.js';
+import { liveryTemplateFor, liveryTemplateForType, getLiveryTemplate, DEFAULT_LIVERY_TEMPLATE } from '../data/liveryTemplates.js';
 import { paintLivery, loadLiveryTemplate, loadLogoImage } from '../utils/liveryPaint.js';
 
-// An aircraft in a livery. Paints the licensed template (utils/liveryPaint.js)
+// An aircraft in a livery. Paints the template (utils/liveryPaint.js)
 // on the client in an effect; during SSR and before the template has decoded
 // it renders an empty box of the right aspect so layouts never jump.
 //
@@ -17,8 +17,10 @@ import { paintLivery, loadLiveryTemplate, loadLogoImage } from '../utils/liveryP
 //              A preset is painted as the bare mark (no tile), in the airline's
 //              colour where that reads on the paint and white/ink where it
 //              doesn't; livery.logoTile paints the whole tile instead.
+//   typeId     aircraft type → its own template (liveryTemplateForType),
+//              falling back to the category's when it has none
 //   category   aircraft category → which template (liveryTemplateFor)
-//   templateId explicit template instead of a category
+//   templateId explicit template instead of either
 //   width      CSS px wide; the canvas paints at device pixel ratio (≤2)
 
 const AirlineLogo = LogoModule.default;
@@ -35,6 +37,7 @@ const PAINT_CACHE_MAX = 48;
 // show the livery; livery.logoTile puts it on its tile colour. The livery's
 // logoShape outlines either (a tile defaults to a circle, the way it has
 // always painted: AirlineLogo's px radius rounded fully at this size).
+// Exported for tools/logo-on-livery-test.mjs.
 export function logoSrcsFor(logo, livery) {
   if (!logo) return null;
   const shape = effectiveLogoShape(livery, livery.logoTile);
@@ -57,8 +60,10 @@ export function logoSrcsFor(logo, livery) {
 
 const srcKey = (src) => (src ? `${src.length}:${src.slice(0, 64)}:${src.slice(-160)}` : '');
 
-export default function LiveryPlane({ livery, titles = '', logo = null, category, templateId, width = 320, className, style, title }) {
-  const spec = (templateId && getLiveryTemplate(templateId)) || (category ? liveryTemplateFor(category) : getLiveryTemplate(DEFAULT_LIVERY_TEMPLATE));
+export default function LiveryPlane({ livery, titles = '', logo = null, typeId, category, templateId, width = 320, className, style, title }) {
+  const spec = (templateId && getLiveryTemplate(templateId))
+    || (typeId && liveryTemplateForType(typeId))
+    || (category ? liveryTemplateFor(category) : getLiveryTemplate(DEFAULT_LIVERY_TEMPLATE));
   const aspect = spec.size[1] / spec.size[0];
   const canvasRef = useRef(null);
   const [ready, setReady] = useState(false);

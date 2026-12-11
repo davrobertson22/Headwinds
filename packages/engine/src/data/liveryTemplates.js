@@ -1,7 +1,14 @@
-// Licensed aircraft side-view templates the livery is painted onto.
+// Aircraft side-view templates the livery is painted onto.
 //
-// The artwork is Norebbo's all-white airliner illustration, bought per type
-// (shopnorebbo.com) and shipped as apps/headwinds-web/brand/livery-<id>.png.
+// Two sources:
+//  - the 737-800 is Norebbo's all-white airliner illustration, bought
+//    (shopnorebbo.com) and shipped as apps/headwinds-web/brand/livery-b737-800.png, with its
+//    parts traced by hand as polygons (below);
+//  - every other type comes from the Airline Empires community template
+//    pack, built in Tailwinds by tools/build-livery-templates.py; the
+//    artwork is public/livery/ and the specs data/liveryTemplatesPack.js.
+//    Those carry `parts` as the URL of a part map (red channel = part id)
+//    instead of polygons; the landmarks are the same shape.
 // Each template carries, in the coordinate space of the ORIGINAL 4629-wide
 // crop (the shipped PNG may be smaller; the painter scales):
 //   size    [w, h] of that coordinate space
@@ -15,10 +22,11 @@
 //   fuselageLogo  vertical centre, size and gap to the name of the logo on
 //           the forward fuselage; it starts at titles.x0 and the name moves aft
 //
-// One template today: every aircraft category paints onto the 737-800 until
-// more are bought (see claude/livery-editor.md — a $15 donation funds a type).
+// Mirror of Tailwinds src/data/liveryTemplates.js — keep the two in step.
 
-export const LIVERY_TEMPLATES = {
+import { PACK_TEMPLATES } from './liveryTemplatesPack.js';
+
+const NOREBBO_TEMPLATES = {
   'b737-800': {
     id: 'b737-800',
     name: 'Boeing 737-800',
@@ -50,12 +58,36 @@ export const LIVERY_TEMPLATES = {
   },
 };
 
+export const LIVERY_TEMPLATES = { ...NOREBBO_TEMPLATES, ...PACK_TEMPLATES };
 
 export const DEFAULT_LIVERY_TEMPLATE = 'b737-800';
 
-// Aircraft category (data/aircraft.js `category`) → template id. Every entry
-// points at the 737 for now; when a widebody / turboprop template is bought,
-// change the mapping here and nothing else.
+// Aircraft type id (data/aircraft.js) → template id. A type without its own
+// template (a near-miss variant, or one the pack lacks) has none: callers
+// fall back to the category template.
+const TYPE_TEMPLATE = { b737800: 'b737-800' };
+for (const t of Object.values(PACK_TEMPLATES)) for (const id of t.aircraft ?? []) TYPE_TEMPLATE[id] = t.id;
+
+/** The template drawn for this aircraft type, or null when it has none. */
+export function liveryTemplateForType(typeId) {
+  return LIVERY_TEMPLATES[TYPE_TEMPLATE[typeId]] ?? null;
+}
+
+/**
+ * The templates for a fleet, most-flown type first: [{ template, count }].
+ * Aircraft without a template of their own are left out.
+ */
+export function liveryTemplatesForFleet(fleet) {
+  const counts = new Map();
+  for (const a of fleet ?? []) {
+    const t = liveryTemplateForType(a?.typeId);
+    if (t) counts.set(t.id, (counts.get(t.id) ?? 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1]).map(([id, count]) => ({ template: LIVERY_TEMPLATES[id], count }));
+}
+
+// Aircraft category (data/aircraft.js `category`) → template id, for a type
+// that has no template of its own.
 const CATEGORY_TEMPLATE = {
   'Narrow Body':  'b737-800',
   'Wide Body':    'b737-800',

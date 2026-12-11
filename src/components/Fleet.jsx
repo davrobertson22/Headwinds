@@ -38,7 +38,7 @@ import InfoTip from './InfoTip.jsx';
 import Callout from './Callout.jsx';
 import LiveryPlane from './LiveryPlane.jsx';
 import { liveryFor, isLiveryShaped } from '../data/livery.js';
-import { getLiveryTemplate, DEFAULT_LIVERY_TEMPLATE } from '../data/liveryTemplates.js';
+import { getLiveryTemplate, DEFAULT_LIVERY_TEMPLATE, liveryTemplatesForFleet } from '../data/liveryTemplates.js';
 import { openBranding } from '../utils/openBranding.js';
 import { consumeNavFilter, requestNav } from '../utils/navIntent.js';
 import { isLeaseAtRisk, leaseRemainingWeeks, leaseWarnWeeks, leaseWarnPhrase, leaseAutoRenewSetting, leaseWillAutoRenew } from '../utils/leaseAlerts.js';
@@ -2098,12 +2098,12 @@ export function FleetSummary({ onPickType }) {
 
 // ─── Livery card ─────────────────────────────────────────────────────────────
 // The airline's paint scheme on the licensed template (LiveryPlane.jsx), with
-// the way into the editor. One template today — every type paints onto the
-// 737-800 — so the card says so rather than pretending an A380 is a 737.
+// the way into the editor. Drawn on the airline's most-flown type that has a
+// template, and the card names it.
 function FleetLiveryCard({ state }) {
   const livery = liveryFor(state);
   const saved = isLiveryShaped(state.livery);
-  const tpl = getLiveryTemplate(DEFAULT_LIVERY_TEMPLATE);
+  const tpl = liveryTemplatesForFleet(state.fleet)[0]?.template ?? getLiveryTemplate(DEFAULT_LIVERY_TEMPLATE);
   return (
     <div className="card fleet-livery-card" data-testid="fleet-livery-card">
       <div className="fleet-livery-art">
@@ -2123,7 +2123,7 @@ function FleetLiveryCard({ state }) {
           {saved
             ? 'Painted on your planes on the globe, on your airline profile and in every rival\'s view of you.'
             : 'Default colours from your logo — open the editor to design your own: tail, fuselage, engines, a stripe or sweep, titles and your logo on the fin.'}
-          {' '}Shown on a {tpl.name}; more aircraft templates are added as players fund them.
+          {' '}Shown on your {tpl.name}; preview it on any other type in the editor.
         </p>
         <div className="fleet-livery-actions">
           <button type="button" className="btn btn-primary" onClick={() => openBranding('livery')}>✎ {saved ? 'Edit livery' : 'Design your livery'}</button>

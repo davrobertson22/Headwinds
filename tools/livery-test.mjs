@@ -29,6 +29,7 @@ async function test(name, fn) {
 }
 
 const L = await import('../packages/engine/src/data/livery.js');
+const { existsSync } = await import('node:fs');
 const T = await import('../packages/engine/src/data/liveryTemplates.js');
 const awaitedAircraft = await import('../packages/engine/src/data/aircraft.js');
 const { AIRCRAFT_TYPES } = awaitedAircraft;
@@ -161,11 +162,17 @@ console.log('\n── 5. Templates: the licensed artwork specs are sane ──�
 
 await test('every template has the parts and landmarks the painter needs', () => {
   for (const tpl of Object.values(T.LIVERY_TEMPLATES)) {
-    assert.ok(tpl.url.startsWith('/livery-'), `${tpl.id}: served from the brand overlay`);
-    assert.ok(tpl.credit.includes('Norebbo'), `${tpl.id}: attribution`);
+    assert.ok(tpl.url.startsWith('/livery'), `${tpl.id}: served from public/ or the brand overlay`);
+    const served = (u) => existsSync(new URL(`../public${u}`, import.meta.url)) || existsSync(new URL(`../apps/headwinds-web/brand${u}`, import.meta.url));
+    assert.ok(served(tpl.url), `${tpl.id}: artwork file exists`);
+    assert.ok(/Norebbo|Airline Empires/.test(tpl.credit), `${tpl.id}: attribution`);
     const [W, H] = tpl.size;
-    for (const name of ['fin', 'wing', 'engine']) assert.ok(tpl.parts[name]?.length, `${tpl.id}: ${name} polygon`);
-    for (const [name, polys] of Object.entries(tpl.parts)) {
+    if (typeof tpl.parts === 'string') {
+      assert.ok(served(tpl.parts), `${tpl.id}: part map exists`);
+    } else {
+      for (const name of ['fin', 'wing', 'engine']) assert.ok(tpl.parts[name]?.length, `${tpl.id}: ${name} polygon`);
+    }
+    for (const [name, polys] of Object.entries(typeof tpl.parts === 'string' ? {} : tpl.parts)) {
       for (const poly of polys) {
         assert.ok(poly.length >= 3, `${tpl.id}: ${name} polygon has ≥3 points`);
         for (const [x, y] of poly) assert.ok(x >= -10 && x <= W + 300 && y >= -10 && y <= H + 100, `${tpl.id}: ${name} point in range`);
@@ -177,6 +184,27 @@ await test('every template has the parts and landmarks the painter needs', () =>
     assert.ok(tpl.titles.x0 < tpl.titles.x1, `${tpl.id}: titles span`);
     assert.ok(tpl.logo.size > 0 && tpl.logo.cx < W && tpl.logo.cy < H, `${tpl.id}: logo box`);
   }
+});
+await test('community templates paint only aircraft the game has, one template per type', () => {
+  const ids = new Set(AIRCRAFT_TYPES.map(t => t.id));
+  const seen = new Set();
+  for (const tpl of Object.values(T.LIVERY_TEMPLATES)) {
+    for (const id of tpl.aircraft ?? []) {
+      assert.ok(ids.has(id), `${tpl.id}: ${id} is a game aircraft`);
+      assert.ok(!seen.has(id), `${id} has one template`);
+      seen.add(id);
+      assert.equal(T.liveryTemplateForType(id).id, tpl.id);
+    }
+  }
+  assert.ok(seen.size >= 100, 'the pack covers most of the fleet');
+  assert.equal(T.liveryTemplateForType('b737800').id, 'b737-800', 'the 737-800 keeps the Norebbo art');
+  assert.equal(T.liveryTemplateForType('not-a-type'), null);
+});
+await test('a fleet previews on its most-flown type with a template', () => {
+  const fleet = [{ typeId: 'a320ceo' }, { typeId: 'a320100' }, { typeId: 'b777200' }, { typeId: 'not-a-type' }];
+  const list = T.liveryTemplatesForFleet(fleet);
+  assert.deepEqual(list.map(x => [x.template.id, x.count]), [['a320', 2], ['b777-200', 1]]);
+  assert.deepEqual(T.liveryTemplatesForFleet([]), []);
 });
 await test('every aircraft category maps to a template', () => {
   const cats = new Set(AIRCRAFT_TYPES.map(t => t.category));
@@ -202,6 +230,19 @@ await test('the Branding modal opens on the Livery tab with the editor', () => {
   assert.match(html, /Norebbo/);
   assert.ok(!html.includes('Airline Logo'), 'identity tab content is not shown on the livery tab');
 });
+await test('the editor shows a tile for every type in the fleet, most-flown first', async () => {
+  const LiveryEditor = (await import('../src/components/LiveryEditor.jsx')).default;
+  const fleet = [{ typeId: 'a330200' }, { typeId: 'e190' }, { typeId: 'e190' }, { typeId: 'not-a-type' }];
+  const html = renderToString(React.createElement(LiveryEditor, { livery: { tail: '#c8102e' }, onChange: () => {}, airlineName: 'Test Air', fleet }));
+  assert.match(html, /class="livery-fleet"/);
+  const tiles = [...html.matchAll(/livery-fleet-type[^"]*"[\s\S]*?data-livery-template="([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(tiles, ['e190', 'a330-200']);
+  assert.match(html, /Embraer E190(<!-- -->)? <em>×<!-- -->?2<\/em>/);
+  const big = html.match(/livery-preview[\s\S]*?data-livery-template="([^"]+)"/)[1];
+  assert.equal(big, 'e190', 'the big preview opens on the most-flown type');
+  const one = renderToString(React.createElement(LiveryEditor, { livery: {}, onChange: () => {}, fleet: [{ typeId: 'e190' }] }));
+  assert.doesNotMatch(one, /class="livery-fleet"/, 'one type needs no strip');
+});
 await test('the Branding modal still opens on Name & logo by default', () => {
   const html = render(React.createElement(BrandingModal, { onClose: () => {} }));
   assert.match(html, /Airline Logo/);
@@ -221,6 +262,19 @@ await test('the Fleet page shows the livery card with the way into the editor', 
   assert.match(html, /fleet-livery-card/);
   assert.match(html, /Design your livery|Edit livery/);
   assert.match(html, /data-livery-template="b737-800"/);
+});
+await test('the Fleet livery card shows the fleet\'s own type', () => {
+  const { getAircraftType } = awaitedAircraft;
+  const WB = getAircraftType('a330200');
+  store.set('bbae_save_v2', JSON.stringify({
+    ...freshState(), phase: 'playing', week: 20, year: 2, hub: 'JFK', cash: 400_000_000, airlineName: 'Test Air',
+    gates: { JFK: 8 }, routes: [],
+    fleet: [{ id: 'ac0', typeId: WB.id, name: 'Tail 0', tailNumber: 'N0TEST', status: 'assigned', ageWeeks: 52, ownershipType: 'owned', config: { economy: WB.seats } }],
+  }));
+  const html = render(React.createElement(Fleet));
+  store.clear();
+  assert.match(html, /data-livery-template="a330-200"/);
+  assert.match(html, /Shown on your Airbus A330-200/);
 });
 
 console.log('\n── 7. Logo on the tail ─────────────────────────────────────────────');

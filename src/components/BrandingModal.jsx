@@ -92,6 +92,7 @@ export default function BrandingModal({ onClose, initialTab = 'identity' }) {
             onReset={hasSavedLivery || liveryDirty ? resetLivery : null}
             isDefault={!hasSavedLivery && !liveryDirty}
             airlineName={name.trim() || 'Your airline'}
+            fleet={state.fleet}
             logo={{ id: usingCustom ? null : logoId, accentColor, bgColor: cleanHex(logoBg), customSrc: usingCustom ? customLogo : null }}
           />
         ) : (<>
