@@ -22,6 +22,8 @@ import {
   borrowingCapacity, unencumberedOwnedFleet,
 } from '@tailwinds/engine/data/credit.js';
 import { MRO_MAX_CERTS_PER_BASE } from '@tailwinds/engine/data/mroBase.js';
+import { isLiveryImage } from '@tailwinds/engine/data/customLivery.js';
+import { LIVERY_TEMPLATES } from '@tailwinds/engine/data/liveryTemplates.js';
 import { BULK_FREQUENCY_BATCH } from '@tailwinds/engine/reducer';
 import { GROUND_STATION_MAX_LEVEL } from '@tailwinds/engine/data/groundStation.js';
 import { CATERING_SUPPLIER_MAP, CATERING_TERM_MAP } from '@tailwinds/engine/data/cateringContracts.js';
@@ -847,6 +849,24 @@ function guardHireCrew(payload) {
   return { group, count: Math.min(500, count) };
 }
 
+// Uploaded livery (engine data/customLivery.js): one template's painted side
+// view, or null to remove it. Lands in its own column (lib/logoColumn.mjs)
+// and is served to every player in the world as /liveries/<id>/<template>,
+// so refuse anything that is not a raster within budget — an SVG would be a
+// document on the API origin. The six-type limit is the reducer's (it needs
+// the stored map); here only the shape.
+function guardCustomLivery(payload) {
+  const templateId = payload?.templateId;
+  if (typeof templateId !== 'string' || !Object.hasOwn(LIVERY_TEMPLATES, templateId)) {
+    throw new GuardError('That aircraft has no livery template.');
+  }
+  const image = payload.image ?? null;
+  if (image !== null && !isLiveryImage(image)) {
+    throw new GuardError('That livery image could not be used — please upload a PNG, JPG or WebP under 256 KB.');
+  }
+  return { templateId, image };
+}
+
 function guardBranding(payload) {
   const out = {};
   if (typeof payload.airlineName === 'string') {
@@ -1051,6 +1071,7 @@ export function guardDecision(type, payload, state) {
     case 'SET_PAY_INDEXED':   return guardPayIndexed(payload);
     case 'CANCEL_RECRUITING': return guardCancelRecruiting(payload);
     case 'SET_BRANDING':       return guardBranding(payload);
+    case 'SET_CUSTOM_LIVERY':  return guardCustomLivery(payload);
     default:                   return payload;
   }
 }

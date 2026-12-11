@@ -2085,6 +2085,13 @@ input[type="range"].hw-range:focus-visible { outline: 2px solid var(--accent-dim
 .livery-fleet-type span { display: block; margin-top: 4px; font: 600 10.5px var(--font); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .livery-fleet-type em { font-style: normal; color: var(--text-dim); font-weight: 500; }
 .livery-fleet-type.on span { color: var(--accent); }
+.livery-upload { margin-top: 10px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 8px; }
+.livery-upload-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.livery-upload-label { font: 600 12px var(--font); color: var(--text); margin-right: auto; }
+.livery-upload-note { margin-top: 4px; font-size: 11px; color: var(--text-muted); }
+.livery-upload-count { color: var(--text-dim); }
+.livery-upload-err { color: #f87171; }
+.livery-link:disabled { color: var(--text-dim); cursor: not-allowed; }
 .livery-section-head {
   display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;
   font-size: 11px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--text-muted);

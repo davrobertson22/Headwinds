@@ -240,7 +240,7 @@ await test('Admin: account search offers Clear logo, wired to its own route', ()
   assert.match(html, />Clear logo</);
   const admin = read('../apps/headwinds-server/src/routes/admin.mjs');
   assert.match(admin, /fastify\.post\('\/admin\/accounts\/:accountId\/clear-logo'/);
-  assert.match(admin, /preHandler: requireAdmin,\s*schema: \{\s*params: \{ type: 'object', properties: \{ accountId[\s\S]{0,500}data: \{ customLogo: null, customTail: null \}/);
+  assert.match(admin, /preHandler: requireAdmin,\s*schema: \{\s*params: \{ type: 'object', properties: \{ accountId[\s\S]{0,500}data: \{ customLogo: null, customTail: null, customLiveries: null \}/);
 });
 
 await test('Rivals map legend says "Their network" in their colour', () => {

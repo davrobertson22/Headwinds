@@ -30,7 +30,8 @@ import { lineOrdersOf } from '@tailwinds/engine/data/productionLines.js';
 import { allow } from '../lib/rateLimit.mjs';
 import { withTx, assertWithinDeadline } from '../lib/tx.mjs';
 import { stampDelta } from '../lib/stamp.mjs';
-import { splitLogo, injectLogo } from '../lib/logoColumn.mjs';
+import { splitLogo, injectLogo, parseLiveriesColumn } from '../lib/logoColumn.mjs';
+import { customLiveryDenial } from '@tailwinds/engine/data/customLivery.js';
 import { joinReport, reportWriteFor } from '../lib/reportColumn.mjs';
 import { wantsLeanReply, leanReply } from '../lib/leanReply.mjs';
 import { rivalsReply } from '../lib/rivalDelta.mjs';
@@ -288,7 +289,7 @@ export default async function decisionRoutes(fastify) {
       return {
         ...base,
         stamp: `${slim.version}:${served}`,
-        state: withRivals(injectLogo(joinReport(airline.state, airline.report), airline.customLogo, airline.customTail), null),
+        state: withRivals(injectLogo(joinReport(airline.state, airline.report), airline.customLogo, airline.customTail, airline.customLiveries), null),
         ...rivalsReply(slim.id, served, rivalOverlay(view), request.query.rbase),
       };
     }
@@ -300,7 +301,7 @@ export default async function decisionRoutes(fastify) {
     const airline = await prisma.airline.findUnique({ where: { id: slim.id } });
     const { view, worldStamp: served } = await rivalViewFor(airline, worldStamp,
       { maxStaleMs: RIVAL_VIEW_POLL_MAX_STALE_MS });
-    return { ...base, stamp: `${slim.version}:${served}`, state: withRivals(injectLogo(joinReport(airline.state, airline.report), airline.customLogo, airline.customTail), view) };
+    return { ...base, stamp: `${slim.version}:${served}`, state: withRivals(injectLogo(joinReport(airline.state, airline.report), airline.customLogo, airline.customTail, airline.customLiveries), view) };
   });
 
   // ── Submit a decision (validated intent → authoritative reducer) ───────────
@@ -420,6 +421,15 @@ export default async function decisionRoutes(fastify) {
     if (type === 'SET_BRANDING') {
       const clash = brandingClash({ ...injected, customLogo: airline.customLogo ?? null }, guarded);
       if (clash) throw httpError(409, clash);
+    }
+    // Uploaded liveries live in their own column (lib/logoColumn.mjs), so the
+    // blob the reducer sees has none: put the stored map back first, or one
+    // upload would replace them all. A refusal (seventh type) is a readable
+    // 400 rather than an unchanged state.
+    if (type === 'SET_CUSTOM_LIVERY') {
+      injected.customLiveries = parseLiveriesColumn(airline.customLiveries);
+      const why = customLiveryDenial(injected.customLiveries, guarded.templateId, guarded.image);
+      if (why) throw httpError(400, why);
     }
     // Event worlds: the rules come from the WORLD, never the blob a client
     // round-tripped, and a broken rule is a readable 400 before the reducer
@@ -700,7 +710,7 @@ export default async function decisionRoutes(fastify) {
         // carried one (the DB state it was computed from is key-free), so
         // `logo` is undefined on every other decision and the column is left
         // alone. null (branding cleared the upload) nulls the column.
-        const { state: blob, logo, tail } = splitLogo(stripRivals(next));
+        const { state: blob, logo, tail, liveries } = splitLogo(stripRivals(next));
         // The blob is written WITHOUT the report — for the big airlines that was
         // most of every decision's write (lib/reportColumn.mjs). The column is
         // written only when the reducer replaced the report, or to move a
@@ -714,6 +724,7 @@ export default async function decisionRoutes(fastify) {
             state: persistedState,
             ...(logo !== undefined ? { customLogo: logo } : {}),
             ...(tail !== undefined ? { customTail: tail } : {}),
+            ...(liveries !== undefined ? { customLiveries: liveries } : {}),
             ...(writeReport ? { report: report ?? Prisma.DbNull } : {}),
             cash: toBig(next.cash),
             marketCap: toBig(next.marketCap),
@@ -862,7 +873,7 @@ export default async function decisionRoutes(fastify) {
       }));
     }
 
-    const fullState = injectLogo(next, airline.customLogo, airline.customTail);
+    const fullState = injectLogo(next, airline.customLogo, airline.customTail, airline.customLiveries);
     // Engine convention: rejected/no-op intents leave state unchanged and often
     // set state.error / a toast. Surface a hint so the UI can show it.
     //

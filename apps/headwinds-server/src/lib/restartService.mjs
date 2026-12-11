@@ -259,6 +259,7 @@ export async function restartAirline(prisma, { account, world, airline, airlineN
       state: splitLogo(state).state,
       customLogo: null,
       customTail: null,
+      customLiveries: null,
       // The fresh blob carries `lastReport: null`, which already wins over the
       // column (lib/reportColumn.mjs); clear the dead company's report anyway.
       report: Prisma.DbNull,

@@ -282,9 +282,11 @@ await test('the SQL subtracts, rebuilds and bounds exactly what the twin does', 
   // constants, so changing a RIVAL_* constant without a new migration is red.
   // 20261106000000_airline_custom_tail re-defined rival_state_of() with the
   // tail in the subtraction; 20261108010000_rival_state_wifi re-defines it
-  // again with hasWifi on each fleet entry — that is the body production runs now.
+  // again with hasWifi on each fleet entry; 20261211000000_airline_custom_liveries
+  // adds the uploaded liveries to the subtraction — that is the body
+  // production runs now.
   const src = readFileSync(
-    fileURLToPath(new URL('../apps/headwinds-server/prisma/migrations/20261108010000_rival_state_wifi/migration.sql', import.meta.url)),
+    fileURLToPath(new URL('../apps/headwinds-server/prisma/migrations/20261211000000_airline_custom_liveries/migration.sql', import.meta.url)),
     'utf8');
   assert.ok(src.includes(`(s - 'financialHistory' - 'statsHistory' - 'fleet' - 'lastReport' - ${RIVAL_DROPPED_KEYS.map((k) => `'${k}'`).join(' - ')})`),
     'the SQL no longer subtracts the same keys the twin touches');
@@ -307,7 +309,7 @@ await test('the SQL subtracts, rebuilds and bounds exactly what the twin does', 
          && src.includes(`s#>'{lastReport,reputationScore}'`)
          && src.includes(`s#>'{lastReport,totalPassengers}'`),
     'the SQL no longer preserves the three lastReport fields the rival path reads');
-  assert.deepStrictEqual(RIVAL_DROPPED_KEYS, ['customLogo', 'customTail'],
+  assert.deepStrictEqual(RIVAL_DROPPED_KEYS, ['customLogo', 'customTail', 'customLiveries'],
     'RIVAL_DROPPED_KEYS changed — update the SQL subtraction AND this test together');
 });
 

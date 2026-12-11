@@ -59,6 +59,9 @@ if (!HEAD) await db.exec(mig('20261023000000_rival_state_app_writer'));
 // this test compares the SQL against today's projectRivalState(). It only
 // replaces the function, so it is orthogonal to the writer under test.
 await db.exec(mig('20261108010000_rival_state_wifi'));
+// Uploaded liveries (2026-12-11): the column loadRivalRows hashes, and the
+// same function with one more dropped key.
+await db.exec(mig('20261211000000_airline_custom_liveries'));
 
 // Prisma-shaped $queryRaw over a PGlite connection or transaction.
 const rawOver = (conn) => ({

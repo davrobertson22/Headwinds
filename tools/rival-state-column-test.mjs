@@ -48,6 +48,10 @@ const TAIL_MIGRATION = fileURLToPath(new URL(
 // Rival Wi-Fi (2026-11-08) replaces it again: fleet entries keep hasWifi.
 const WIFI_MIGRATION = fileURLToPath(new URL(
   '../apps/headwinds-server/prisma/migrations/20261108010000_rival_state_wifi/migration.sql', import.meta.url));
+// Uploaded liveries (2026-12-11) add one more column and dropped key — the
+// body production runs from that day.
+const LIVERIES_MIGRATION = fileURLToPath(new URL(
+  '../apps/headwinds-server/prisma/migrations/20261211000000_airline_custom_liveries/migration.sql', import.meta.url));
 const SCHEMA = fileURLToPath(new URL('../apps/headwinds-server/prisma/schema.prisma', import.meta.url));
 
 // ── Database: the columns the rival query touches, then the real migration ───
@@ -69,6 +73,7 @@ await db.exec(`
 await db.exec(readFileSync(MIGRATION, 'utf8'));
 await db.exec(readFileSync(TAIL_MIGRATION, 'utf8'));
 await db.exec(readFileSync(WIFI_MIGRATION, 'utf8'));
+await db.exec(readFileSync(LIVERIES_MIGRATION, 'utf8'));
 
 // Prisma's $queryRaw tagged template, over PGlite: interpolations become $n.
 const prisma = {

@@ -51,6 +51,7 @@ import {
 } from './data/airports.js';
 import { sovereignCountry } from './data/territories.js';
 import { normalizeLivery, isLiveryShaped } from './data/livery.js';
+import { customLiveryDenial, withCustomLivery } from './data/customLivery.js';
 import { DEFAULT_LABOR_STATE, DEFAULT_MAINTENANCE_BUDGET, moraleTarget, laborEffects,
          CREW_LEAD_WEEKS, crewHireCost, crewAttritionRate, crewRequired,
          seedCrewFor, ensureCrewSeeded, splitStarterHire, absorbCrewFor,
@@ -4101,6 +4102,17 @@ function reducer(state, action) {
         else if (isLiveryShaped(action.livery)) next.livery = normalizeLivery(action.livery, next.logoColor);
       }
       return next;
+    }
+
+    case 'SET_CUSTOM_LIVERY': {
+      // A painted side view for one aircraft template (data/customLivery.js):
+      // { templateId, image } sets it, image null removes it. One template per
+      // action so a request never carries more than one image. The server
+      // keeps the map in its own column (lib/logoColumn.mjs) and puts it back
+      // on the state before this runs, so the other uploads survive.
+      const { templateId, image = null } = action;
+      if (customLiveryDenial(state.customLiveries, templateId, image)) return state;
+      return { ...state, customLiveries: withCustomLivery(state.customLiveries, templateId, image) };
     }
 
     case 'ADD_ROUTE': {

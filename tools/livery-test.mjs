@@ -356,5 +356,65 @@ await test('the editor has the toggle beside the tail one', () => {
   assert.match(html, /Logo on the fuselage/);
 });
 
+
+console.log('\n── 9. Uploaded liveries ────────────────────────────────────────────');
+// A painted side view per template (data/customLivery.js), uploaded in the
+// editor and shown instead of the colour-picker scheme on that type only.
+const CL = await import('../packages/engine/src/data/customLivery.js');
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const fresh = () => ({ ...freshState(), airlineName: 'Test Air' });
+
+await test('SET_CUSTOM_LIVERY sets and removes one template\'s upload', () => {
+  let s = gameReducer(fresh(), { type: 'SET_CUSTOM_LIVERY', templateId: 'a330-200', image: PNG });
+  assert.deepEqual(s.customLiveries, { 'a330-200': PNG });
+  s = gameReducer(s, { type: 'SET_CUSTOM_LIVERY', templateId: 'e190', image: PNG });
+  assert.deepEqual(Object.keys(s.customLiveries).sort(), ['a330-200', 'e190']);
+  s = gameReducer(s, { type: 'SET_CUSTOM_LIVERY', templateId: 'a330-200', image: null });
+  assert.deepEqual(Object.keys(s.customLiveries), ['e190']);
+  s = gameReducer(s, { type: 'SET_CUSTOM_LIVERY', templateId: 'e190', image: null });
+  assert.equal(s.customLiveries, null, 'none left is an explicit null');
+});
+await test('refused: unknown template, non-images, SVG, oversize, and a seventh type', () => {
+  const s0 = fresh();
+  for (const [templateId, image] of [['nope', PNG], ['a330-200', 'hello'], ['a330-200', 'data:image/svg+xml;base64,PHN2Zz4='],
+    ['a330-200', 'data:image/png;base64,' + 'A'.repeat(CL.LIVERY_IMAGE_MAX_CHARS)]]) {
+    assert.equal(gameReducer(s0, { type: 'SET_CUSTOM_LIVERY', templateId, image }), s0, `${templateId} / ${String(image).slice(0, 20)}`);
+  }
+  let s = s0;
+  const ids = Object.keys(T.LIVERY_TEMPLATES).slice(0, CL.MAX_CUSTOM_LIVERIES + 1);
+  for (const id of ids) s = gameReducer(s, { type: 'SET_CUSTOM_LIVERY', templateId: id, image: PNG });
+  assert.equal(Object.keys(s.customLiveries).length, CL.MAX_CUSTOM_LIVERIES);
+  assert.ok(!(ids.at(-1) in s.customLiveries), 'the seventh is refused');
+  const replaced = gameReducer(s, { type: 'SET_CUSTOM_LIVERY', templateId: ids[0], image: PNG.replace('==', 'AA==') });
+  assert.equal(Object.keys(replaced.customLiveries).length, CL.MAX_CUSTOM_LIVERIES, 'replacing one of the six is fine');
+  assert.match(CL.customLiveryDenial(s.customLiveries, ids.at(-1), PNG), /up to 6/);
+});
+await test('customLiveriesOf drops junk', () => {
+  assert.deepEqual(CL.customLiveriesOf({}), {});
+  assert.deepEqual(CL.customLiveriesOf({ customLiveries: { 'a330-200': PNG, nope: PNG, e190: 7 } }), { 'a330-200': PNG });
+});
+await test('LiveryPlane draws an upload instead of painting', () => {
+  const html = renderToString(React.createElement(LiveryPlane, { livery: { tail: '#c8102e' }, templateId: 'a330-200', customSrc: PNG, width: 200 }));
+  assert.match(html, /data-livery-template="a330-200"/);
+  assert.match(html, /width:200px/);
+});
+await test('the editor offers download, upload and the count; a licensed template has no download', async () => {
+  const LiveryEditor = (await import('../src/components/LiveryEditor.jsx')).default;
+  const base = { livery: {}, onChange: () => {}, onCustomLivery: () => {} };
+  const pack = renderToString(React.createElement(LiveryEditor, { ...base, fleet: [{ typeId: 'a330200' }] }));
+  assert.match(pack, /Download blank template/);
+  assert.match(pack, /Upload painted livery/);
+  assert.match(pack, /0<!-- --> of <!-- -->6<!-- --> uploads used/);
+  const mine = renderToString(React.createElement(LiveryEditor, { ...base, fleet: [{ typeId: 'a330200' }], customLiveries: { 'a330-200': PNG } }));
+  assert.match(mine, /Replace upload/);
+  assert.match(mine, /Remove/);
+  assert.match(mine, /1<!-- --> of <!-- -->6/);
+  const norebbo = renderToString(React.createElement(LiveryEditor, { ...base, fleet: [{ typeId: 'b737800' }] }));
+  assert.doesNotMatch(norebbo, /Download blank template/);
+  assert.match(norebbo, /Upload painted livery/);
+  const none = renderToString(React.createElement(LiveryEditor, { livery: {}, onChange: () => {} }));
+  assert.doesNotMatch(none, /livery-upload/, 'no handler, no controls');
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

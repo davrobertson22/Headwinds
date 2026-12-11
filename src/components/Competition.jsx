@@ -14,6 +14,9 @@ import { getAlliance, effectiveAllianceId } from '../data/alliances.js';
 import { getAircraftType } from '../data/aircraft.js';
 import { describeFleetMove } from '../utils/fleetNews.js';
 import AirlineLogo from './AirlineLogo.jsx';
+import LiveryPlane from './LiveryPlane.jsx';
+import { liveryFor } from '../data/livery.js';
+import { liveryTemplateForType } from '../data/liveryTemplates.js';
 import { rivalNetworkColor } from '../utils/airlineBrands.js';
 import { hubFinMarkup } from '../utils/hubFin.js';
 import { worldAirlineCodes } from '../models/departureBoard.js';
@@ -1641,6 +1644,42 @@ function DetailSection({ title, right, children }) {
   );
 }
 
+// ─── Rival liveries ───────────────────────────────────────────────────────────
+// Their paint (or their own uploaded artwork, data/customLivery.js) on up to
+// four of the types they fly most. The uploads arrive as /liveries/… URLs
+// (server lib/logoColumn.mjs), never the bytes. Exported for the livery test.
+export function rivalLiveryTypes(fleetByType, max = 4) {
+  const byTpl = new Map();
+  for (const [typeId, n] of Object.entries(fleetByType ?? {})) {
+    const t = liveryTemplateForType(typeId);
+    if (t && n > 0) byTpl.set(t.id, { template: t, count: (byTpl.get(t.id)?.count ?? 0) + n });
+  }
+  return [...byTpl.values()].sort((a, b) => b.count - a.count).slice(0, max);
+}
+
+export function RivalLiveries({ carrier, fleetByType }) {
+  const types = rivalLiveryTypes(fleetByType);
+  if (!types.length) return null;
+  const uploads = carrier.customLiveries ?? {};
+  const logo = { id: carrier.logoId, accentColor: carrier.logoColor, bgColor: carrier.logoBg, customSrc: carrier.customLogo };
+  return (
+    <DetailSection title="Livery" right={Object.keys(uploads).length ? 'includes their own artwork' : null}>
+      <div data-testid="rival-liveries" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 10 }}>
+        {types.map(({ template: t, count }) => (
+          <div key={t.id} className="card" style={{ padding: '8px 10px', background: 'var(--surface2)' }}>
+            <LiveryPlane livery={liveryFor(carrier)} titles={carrier.name} logo={logo} templateId={t.id}
+              customSrc={uploads[t.id] ?? null} width={190} style={{ width: '100%', height: 'auto' }}
+              title={`${carrier.name} livery on the ${t.name}`} />
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+              {t.name} ×{count}{uploads[t.id] ? ' · their artwork' : ''}
+            </div>
+          </div>
+        ))}
+      </div>
+    </DetailSection>
+  );
+}
+
 // A single You-vs-Them comparison line inside the head-to-head block.
 function VsRow({ label, you, them, youWins, fmt = (v) => v }) {
   const youColor = youWins === true ? 'var(--green)' : youWins === false ? 'var(--text)' : 'var(--text)';
@@ -1823,6 +1862,8 @@ function RivalDetailView({ carrier, onClose }) {
                 color={carrier.fuelPaid.vsMarket < -0.005 ? 'var(--green)' : carrier.fuelPaid.vsMarket > 0.005 ? '#f87171' : undefined} />
             )}
           </div>
+
+          <RivalLiveries carrier={carrier} fleetByType={fleetByType} />
 
           {/* Trends */}
           <DetailSection title="Financial & rank trends">

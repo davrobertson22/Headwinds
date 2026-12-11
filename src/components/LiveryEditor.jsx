@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import LiveryPlane from './LiveryPlane.jsx';
 import LogoPlacement from './LogoPlacement.jsx';
 import { ACCENT_COLORS } from './SetupScreen.jsx';
 import { LIVERY_STYLES, LIVERY_STYLE_LABELS, LIVERY_WHITE, LIVERY_INK, normalizeLivery, normalizeHex } from '../data/livery.js';
 import { getLiveryTemplate, DEFAULT_LIVERY_TEMPLATE, LIVERY_TEMPLATES, liveryTemplatesForFleet } from '../data/liveryTemplates.js';
+import { MAX_CUSTOM_LIVERIES } from '../data/customLivery.js';
+import { canDownloadTemplate, downloadLiveryTemplate, fileToLiveryDataURL, LIVERY_UPLOAD_HINT } from '../utils/liveryImage.js';
 
 // The Livery tab of the branding editor: a live preview on an aircraft
 // template, one tile per style (each a tiny live render in the current
@@ -44,7 +46,11 @@ function randomLivery(current) {
 // Every template, by name, for the "Preview on" picker.
 const ALL_TEMPLATES = Object.values(LIVERY_TEMPLATES).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 
-export default function LiveryEditor({ livery, onChange, onReset, airlineName, logo, isDefault = false, fleet = [] }) {
+// customLiveries  { [templateId]: dataURL } — the player's uploads, as edited
+//                  (BrandingModal holds the draft until Save)
+// onCustomLivery   (templateId, dataURL | null) — upload or remove one; absent
+//                  hides the upload controls
+export default function LiveryEditor({ livery, onChange, onReset, airlineName, logo, isDefault = false, fleet = [], customLiveries = {}, onCustomLivery = null }) {
   const l = useMemo(() => normalizeLivery(livery, livery?.tail), [livery]);
   // Preview on the airline's most-flown type; any template can be picked.
   const owned = useMemo(() => liveryTemplatesForFleet(fleet), [fleet]);
@@ -53,11 +59,31 @@ export default function LiveryEditor({ livery, onChange, onReset, airlineName, l
   const tpl = getLiveryTemplate(pick) ?? mine[0] ?? getLiveryTemplate(DEFAULT_LIVERY_TEMPLATE);
   const others = ALL_TEMPLATES.filter(t => !mine.includes(t));
   const set = (patch) => onChange(normalizeLivery({ ...l, ...patch }, l.tail));
+  const uploads = customLiveries ?? {};
+  const upload = uploads[tpl.id] ?? null;
+  const used = Object.keys(uploads).length;
+  const full = !upload && used >= MAX_CUSTOM_LIVERIES;
+  const fileRef = useRef(null);
+  const [uploadErr, setUploadErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  async function onFile(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBusy(true); setUploadErr(null);
+    try { onCustomLivery(tpl.id, await fileToLiveryDataURL(file, tpl)); }
+    catch (err) { setUploadErr(err.message || 'That image could not be used.'); }
+    finally { setBusy(false); }
+  }
+  async function onDownload() {
+    setUploadErr(null);
+    try { await downloadLiveryTemplate(tpl); } catch (err) { setUploadErr(err.message); }
+  }
 
   return (
     <div className="livery-editor">
       <div className="livery-preview">
-        <LiveryPlane livery={l} titles={airlineName} logo={logo} templateId={tpl.id} width={520} style={{ width: '100%', height: 'auto' }} />
+        <LiveryPlane livery={l} titles={airlineName} logo={logo} templateId={tpl.id} customSrc={upload} width={520} style={{ width: '100%', height: 'auto' }} />
         <div className="livery-preview-cap">
           <label className="livery-type">
             <span>Preview on</span>
@@ -75,6 +101,32 @@ export default function LiveryEditor({ livery, onChange, onReset, airlineName, l
           </label>
           <span className="livery-credit">{tpl.credit}</span>
         </div>
+        {onCustomLivery && (
+          <div className="livery-upload" data-testid="livery-upload">
+            <div className="livery-upload-row">
+              <span className="livery-upload-label">
+                {upload ? <>Your own artwork on the {tpl.name}</> : <>Paint your own {tpl.name}</>}
+              </span>
+              {canDownloadTemplate(tpl) && (
+                <button type="button" className="livery-link" onClick={onDownload}>Download blank template</button>
+              )}
+              <button type="button" className="livery-link" disabled={full || busy} onClick={() => fileRef.current?.click()}
+                title={full ? `Uploads are limited to ${MAX_CUSTOM_LIVERIES} aircraft types` : LIVERY_UPLOAD_HINT}>
+                {busy ? 'Uploading…' : upload ? 'Replace upload' : 'Upload painted livery'}
+              </button>
+              {upload && <button type="button" className="livery-link" onClick={() => onCustomLivery(tpl.id, null)}>Remove</button>}
+              <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" onChange={onFile} hidden />
+            </div>
+            <div className="livery-upload-note">
+              {uploadErr
+                ? <span className="livery-upload-err">{uploadErr}</span>
+                : upload
+                  ? 'This type shows your upload; the colours below paint your other aircraft.'
+                  : canDownloadTemplate(tpl) ? LIVERY_UPLOAD_HINT : 'No blank template for this type (the artwork is licensed), but you can still upload your own.'}
+              {' '}<span className="livery-upload-count">{used} of {MAX_CUSTOM_LIVERIES} uploads used.</span>
+            </div>
+          </div>
+        )}
       </div>
 
       {owned.length > 1 && (
@@ -91,7 +143,7 @@ export default function LiveryEditor({ livery, onChange, onReset, airlineName, l
                 onClick={() => setPick(t.id)}
                 title={`Preview on the ${t.name}`}
               >
-                <LiveryPlane livery={l} titles={airlineName} logo={logo} templateId={t.id} width={132} style={{ width: '100%', height: 'auto' }} />
+                <LiveryPlane livery={l} titles={airlineName} logo={logo} templateId={t.id} customSrc={uploads[t.id] ?? null} width={132} style={{ width: '100%', height: 'auto' }} />
                 <span>{t.name} <em>×{count}</em></span>
               </button>
             ))}

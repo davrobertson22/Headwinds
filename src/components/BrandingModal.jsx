@@ -5,6 +5,7 @@ import LogoPicker, { AirlineCodeField } from './LogoPicker.jsx';
 import { LOGO_COLORS, normalizeAirlineCode, cleanHex, brandingClash, takenBranding } from '../utils/logoBranding.js';
 import { Glyph } from './Icons.jsx';
 import { CloseIcon } from './Icons.jsx';
+import { customLiveriesOf } from '../data/customLivery.js';
 import LiveryEditor from './LiveryEditor.jsx';
 import TailPicker from './TailPicker.jsx';
 import { liveryFor, isLiveryShaped } from '../data/livery.js';
@@ -31,6 +32,11 @@ export default function BrandingModal({ onClose, initialTab = 'identity' }) {
   const [liveryDirty, setLiveryDirty] = useState(false);
   const [liveryReset, setLiveryReset] = useState(false);
   const hasSavedLivery = isLiveryShaped(state.livery);
+  // Uploaded liveries (data/customLivery.js): a draft map too, sent on Save
+  // as one SET_CUSTOM_LIVERY per changed type, so no request carries more
+  // than one image.
+  const savedUploads = customLiveriesOf(state);
+  const [uploads, setUploads] = useState(savedUploads);
 
   const usingCustom = logoId === 'custom' && customLogo;
   const codeInvalid = airlineCode.trim() !== '' && !normalizeAirlineCode(airlineCode);
@@ -63,6 +69,11 @@ export default function BrandingModal({ onClose, initialTab = 'identity' }) {
       airlineCode: normalizeAirlineCode(airlineCode),
       ...(liveryReset ? { livery: null } : liveryDirty ? { livery } : {}),
     });
+    for (const id of new Set([...Object.keys(savedUploads), ...Object.keys(uploads)])) {
+      if ((uploads[id] ?? null) !== (savedUploads[id] ?? null)) {
+        dispatch({ type: 'SET_CUSTOM_LIVERY', templateId: id, image: uploads[id] ?? null });
+      }
+    }
     onClose();
   }
 
@@ -93,6 +104,12 @@ export default function BrandingModal({ onClose, initialTab = 'identity' }) {
             isDefault={!hasSavedLivery && !liveryDirty}
             airlineName={name.trim() || 'Your airline'}
             fleet={state.fleet}
+            customLiveries={uploads}
+            onCustomLivery={(id, image) => setUploads((m) => {
+              const next = { ...m };
+              if (image) next[id] = image; else delete next[id];
+              return next;
+            })}
             logo={{ id: usingCustom ? null : logoId, accentColor, bgColor: cleanHex(logoBg), customSrc: usingCustom ? customLogo : null }}
           />
         ) : (<>

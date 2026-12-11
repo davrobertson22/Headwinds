@@ -49,7 +49,12 @@ import { createHash } from 'node:crypto';
 // `/tails/<id>?v=<hash>` URL by routes/logos.mjs. Both columns are handled by
 // the same two functions below so no persist or serve path can carry one and
 // forget the other.
-export const BRAND_IMAGE_KEYS = ['customLogo', 'customTail'];
+//
+// Uploaded LIVERIES (2026-12-11, `customLiveries`) are the third: a map
+// { [templateId]: dataURL } (engine data/customLivery.js), stored as JSON
+// TEXT in its own column and handled by the same two functions. Rivals get a
+// map of `/liveries/<id>/<templateId>?v=<hash>` URLs, one hash per image.
+export const BRAND_IMAGE_KEYS = ['customLogo', 'customTail', 'customLiveries'];
 
 /**
  * Split `customLogo` and `customTail` out of a state about to be persisted.
@@ -62,14 +67,32 @@ export const BRAND_IMAGE_KEYS = ['customLogo', 'customTail'];
  */
 export function splitLogo(state) {
   if (!state || typeof state !== 'object' || !BRAND_IMAGE_KEYS.some((k) => k in state)) {
-    return { state, logo: undefined, tail: undefined };
+    return { state, logo: undefined, tail: undefined, liveries: undefined };
   }
-  const { customLogo, customTail, ...rest } = state;
+  const { customLogo, customTail, customLiveries, ...rest } = state;
   return {
     state: rest,
     logo: 'customLogo' in state ? (customLogo ?? null) : undefined,
     tail: 'customTail' in state ? (customTail ?? null) : undefined,
+    // `liveries` is the column's TEXT: JSON of the map, or null for none.
+    liveries: 'customLiveries' in state ? liveriesColumnOf(customLiveries) : undefined,
   };
+}
+
+/** The map → its column value (JSON text), or null when there are none. */
+export function liveriesColumnOf(map) {
+  if (!map || typeof map !== 'object' || Array.isArray(map)) return null;
+  const clean = Object.fromEntries(Object.entries(map).filter(([, v]) => typeof v === 'string' && v));
+  return Object.keys(clean).length ? JSON.stringify(clean) : null;
+}
+
+/** The column's TEXT → the map, or null (missing or unreadable). */
+export function parseLiveriesColumn(text) {
+  if (typeof text !== 'string' || !text) return null;
+  try {
+    const m = JSON.parse(text);
+    return m && typeof m === 'object' && !Array.isArray(m) ? m : null;
+  } catch { return null; }
 }
 
 /**
@@ -79,11 +102,15 @@ export function splitLogo(state) {
  * Callers that only know the logo (`injectLogo(state, logo)`) still work; the
  * tail is simply not injected then.
  */
-export function injectLogo(state, logo, tail = null) {
+export function injectLogo(state, logo, tail = null, liveries = null) {
   if (!state || typeof state !== 'object') return state;
   let out = state;
   if (!('customLogo' in out) && logo != null) out = { ...out, customLogo: logo };
   if (!('customTail' in out) && tail != null) out = { ...out, customTail: tail };
+  if (!('customLiveries' in out)) {
+    const map = parseLiveriesColumn(liveries);
+    if (map) out = { ...out, customLiveries: map };
+  }
   return out;
 }
 
@@ -109,6 +136,28 @@ export function logoPathOf(airlineId, hash) {
 export function tailPathOf(airlineId, hash) {
   if (!airlineId || !hash) return null;
   return `/tails/${encodeURIComponent(airlineId)}?v=${hash}`;
+}
+
+/** One hash per uploaded livery: { [templateId]: hash }, or null for none. */
+export function liveryHashesOf(text) {
+  const map = parseLiveriesColumn(text);
+  if (!map) return null;
+  const out = {};
+  for (const [id, v] of Object.entries(map)) { const h = logoHashOf(v); if (h) out[id] = h; }
+  return Object.keys(out).length ? out : null;
+}
+
+/**
+ * Rival-facing URLs for an airline's uploaded liveries, from the per-image
+ * hashes (SQL `liveryHashes` or liveryHashesOf on a full row). null for none.
+ */
+export function liveryPathsOf(airlineId, hashes) {
+  if (!airlineId || !hashes || typeof hashes !== 'object') return null;
+  const out = {};
+  for (const [id, h] of Object.entries(hashes)) {
+    if (typeof h === 'string' && h) out[id] = `/liveries/${encodeURIComponent(airlineId)}/${encodeURIComponent(id)}?v=${h}`;
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 // Raster formats only. SVG is refused on purpose: an SVG served from the API

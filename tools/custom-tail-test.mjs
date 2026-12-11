@@ -92,7 +92,7 @@ await test('the schema and migration add the column; the rival SQL projection dr
   assert.match(sql, /ALTER TABLE "Airline" ADD COLUMN "customTail" TEXT;/);
   assert.match(sql, /CREATE OR REPLACE FUNCTION public\.rival_state_of/);
   assert.match(sql, /- 'customLogo' - 'customTail'\)/);
-  assert.deepEqual(rivals.RIVAL_DROPPED_KEYS, ['customLogo', 'customTail']);
+  assert.deepEqual(rivals.RIVAL_DROPPED_KEYS.slice(0, 2), ['customLogo', 'customTail'], 'the uploaded liveries (2026-12-11) follow them');
   assert.equal('customTail' in rivals.projectRivalState({ customTail: TAIL, x: 1 }), false);
 });
 
@@ -117,15 +117,17 @@ await test('reducer: SET_BRANDING stores the tail and null clears it; other deci
 });
 
 await test('the decision route writes the tail column with the logo column and injects both back', () => {
+  // The uploaded liveries (2026-12-11) ride the same paths, so each pattern
+  // allows the third column after the tail.
   const src = read('../apps/headwinds-server/src/routes/decisions.mjs');
-  assert.match(src, /const \{ state: blob, logo, tail \} = splitLogo\(stripRivals\(next\)\);/);
+  assert.match(src, /const \{ state: blob, logo, tail(, liveries)? \} = splitLogo\(stripRivals\(next\)\);/);
   assert.match(src, /\.\.\.\(tail !== undefined \? \{ customTail: tail \} : \{\}\),/);
-  assert.equal((src.match(/airline\.customLogo, airline\.customTail\)/g) ?? []).length, 3, 'every owner serve injects the tail');
+  assert.equal((src.match(/airline\.customLogo, airline\.customTail(, airline\.customLiveries)?\)/g) ?? []).length, 3, 'every owner serve injects the tail');
   for (const f of ['codeshares', 'gates', 'aircraftMarket']) {
-    assert.match(read(`../apps/headwinds-server/src/routes/${f}.mjs`), /customLogo, \w+\.customTail\)/, `${f} injects the tail`);
+    assert.match(read(`../apps/headwinds-server/src/routes/${f}.mjs`), /customLogo, \w+\.customTail(, \w+\.customLiveries)?\)/, `${f} injects the tail`);
   }
   assert.match(read('../apps/headwinds-server/src/lib/restartService.mjs'), /customLogo: null,\s*customTail: null,/, 'a restart clears it');
-  assert.match(read('../apps/headwinds-server/src/routes/admin.mjs'), /data: \{ customLogo: null, customTail: null \}/, 'admin Clear logo clears it');
+  assert.match(read('../apps/headwinds-server/src/routes/admin.mjs'), /data: \{ customLogo: null, customTail: null(, customLiveries: null)? \}/, 'admin Clear logo clears it');
 });
 
 await test('rivals get the tail as a /tails URL — hashed in SQL, or from the row — never the bytes', async () => {

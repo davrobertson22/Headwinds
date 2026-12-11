@@ -21,6 +21,9 @@ import { paintLivery, loadLiveryTemplate, loadLogoImage } from '../utils/liveryP
 //              falling back to the category's when it has none
 //   category   aircraft category → which template (liveryTemplateFor)
 //   templateId explicit template instead of either
+//   customSrc  a player-uploaded livery for this template (data/customLivery.js):
+//              drawn as-is instead of the painted scheme. A data URL, or in
+//              Headwinds a rival's /liveries/… URL (resolved like their logo)
 //   width      CSS px wide; the canvas paints at device pixel ratio (≤2)
 
 const AirlineLogo = LogoModule.default;
@@ -58,9 +61,18 @@ export function logoSrcsFor(logo, livery) {
   return { tail, body: livery.fuselage === livery.tail ? tail : bare(livery.fuselage), clip: null };
 }
 
+// An uploaded livery, fitted into the template's box (centred, aspect kept).
+function drawUpload(img, w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const s = Math.min(w / img.naturalWidth, h / img.naturalHeight);
+  const dw = img.naturalWidth * s, dh = img.naturalHeight * s;
+  c.getContext('2d').drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  return c;
+}
+
 const srcKey = (src) => (src ? `${src.length}:${src.slice(0, 64)}:${src.slice(-160)}` : '');
 
-export default function LiveryPlane({ livery, titles = '', logo = null, typeId, category, templateId, width = 320, className, style, title }) {
+export default function LiveryPlane({ livery, titles = '', logo = null, typeId, category, templateId, customSrc = null, width = 320, className, style, title }) {
   const spec = (templateId && getLiveryTemplate(templateId))
     || (typeId && liveryTemplateForType(typeId))
     || (category ? liveryTemplateFor(category) : getLiveryTemplate(DEFAULT_LIVERY_TEMPLATE));
@@ -75,16 +87,26 @@ export default function LiveryPlane({ livery, titles = '', logo = null, typeId, 
   const clip = logoSrcs?.clip ?? null;
   const clipKey = clip ? `${clip.shape}:${clip.bg ?? ''}` : '';
   const name = norm.titlesOn ? String(titles ?? '').trim() : '';
+  const upload = resolveLogoSrc(customSrc);
 
   useEffect(() => {
     if (typeof document === 'undefined') return undefined;
     let cancelled = false;
     const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
     const px = Math.max(16, Math.round(width * dpr));
-    const key = `${spec.id}|${px}|${lkey}|${name}|${srcKey(tailSrc)}|${srcKey(bodySrc)}|${clipKey}`;
+    const key = upload
+      ? `${spec.id}|${px}|upload|${srcKey(upload)}`
+      : `${spec.id}|${px}|${lkey}|${name}|${srcKey(tailSrc)}|${srcKey(bodySrc)}|${clipKey}`;
     (async () => {
       try {
         let canvas = painted.get(key);
+        if (!canvas && upload) {
+          const img = await loadLogoImage(upload);
+          if (cancelled || !img) return;
+          canvas = drawUpload(img, px, Math.round(px * aspect));
+          if (painted.size >= PAINT_CACHE_MAX) painted.delete(painted.keys().next().value);
+          painted.set(key, canvas);
+        }
         if (!canvas) {
           const [tpl, logoImg, bodyImg] = await Promise.all([
             loadLiveryTemplate(spec), loadLogoImage(tailSrc), bodySrc === tailSrc ? null : loadLogoImage(bodySrc),
@@ -104,7 +126,7 @@ export default function LiveryPlane({ livery, titles = '', logo = null, typeId, 
       }
     })();
     return () => { cancelled = true; };
-  }, [spec.id, width, lkey, name, tailSrc, bodySrc, clipKey]);
+  }, [spec.id, width, lkey, name, tailSrc, bodySrc, clipKey, upload]);
 
   return (
     <canvas

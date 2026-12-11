@@ -33,10 +33,10 @@ export function wantsLeanReply(query, airline) {
  * @returns {{ base: number, version: number, patch: object }}
  */
 export function leanReply({ airline, injected, next, view }) {
-  const held = withRivals(injectLogo(joinReport(airline.state, airline.report), airline.customLogo, airline.customTail), null);
+  const held = withRivals(injectLogo(joinReport(airline.state, airline.report), airline.customLogo, airline.customTail, airline.customLiveries), null);
   // Overlay keys start from what the reducer was handed, so only one it
   // actually replaced is sent.
   for (const k of Object.keys(rivalOverlay(view))) held[k] = injected[k];
-  const full = injectLogo(next, airline.customLogo, airline.customTail);
+  const full = injectLogo(next, airline.customLogo, airline.customTail, airline.customLiveries);
   return { base: airline.version, version: airline.version + 1, patch: diffState(held, full) };
 }
