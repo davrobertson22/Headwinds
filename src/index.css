@@ -842,6 +842,44 @@ tr:hover td { background: rgba(62,166,255,.05); }
   color: var(--accent-bright);
 }
 
+/* Market grouped by family (utils/marketFamilies.js). */
+.market-group-toggle {
+  padding: 6px 12px; font-size: 12px; font-weight: 600; border-radius: 7px;
+  border: 1px solid var(--border); background: var(--surface2); color: var(--text-muted);
+  cursor: pointer; white-space: nowrap; flex-shrink: 0;
+}
+.market-group-toggle.active { border-color: var(--accent); background: var(--accent-dim); color: var(--accent-bright); }
+.market-family-tile {
+  display: flex; flex-direction: column; text-align: left; padding: 0; font: inherit; color: inherit;
+  background: linear-gradient(180deg, var(--surface), var(--bg-elev));
+  border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden;
+  box-shadow: var(--shadow-sm); cursor: pointer; align-self: start;   /* its own height, not the tall card beside it */
+  transition: border-color var(--speed), box-shadow var(--speed), transform var(--speed);
+}
+.market-family-tile:hover { border-color: var(--accent); box-shadow: var(--shadow-md, var(--shadow-sm)); }
+.market-family-tile:focus-visible, .market-family-bar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.market-family-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 6px; }
+.market-family-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.market-family-name { font-family: var(--font-display); font-size: 16px; font-weight: 700; color: var(--text); }
+.market-family-count { font-size: 12px; color: var(--text-muted); }
+.market-family-owned { font-size: 11px; font-weight: 600; color: var(--accent-bright); background: var(--accent-dim); border-radius: 10px; padding: 1px 8px; }
+.market-family-facts { font-size: 12px; color: var(--text-muted); }
+.market-family-cta { margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--accent-bright); }
+.market-family-open {
+  grid-column: 1 / -1;
+  border: 1px solid var(--border-strong, var(--border)); border-radius: var(--radius-lg);
+  background: var(--surface2); padding: 10px 12px 14px;
+}
+.market-family-bar {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; width: 100%;
+  background: none; border: none; padding: 4px 2px 12px; font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.market-family-caret { color: var(--accent-bright); font-size: 13px; }
+/* Off-screen skipping (content-visibility, above) with sizes that fit: a closed
+   tile is shorter than a card; an open band is several rows of cards. */
+.aircraft-market-grid > .market-family-tile { contain-intrinsic-size: auto 330px; }
+.aircraft-market-grid > .market-family-open { contain-intrinsic-size: auto 1800px; }
+
 .market-table-wrap {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);

@@ -50,6 +50,7 @@ function render(save, layout) {
   store.clear();
   store.set('bbae_save_v2', JSON.stringify(save));
   store.set('market_layout', layout);
+  store.set('market_grouped', 'off');   // every card on the page (grouping has its own test: market-families-test)
   return clean(renderToString(React.createElement(GameProvider, null, React.createElement(Marketplace))));
 }
 function tableRow(html, name) {

@@ -128,6 +128,7 @@ test('every out-of-production passenger type bills above its base on delivery', 
 section('3. The card the player actually reads');
 
 store.set('market_layout', 'cards');
+store.set('market_grouped', 'off');   // every card on the page (grouping has its own test: market-families-test)
 const cards = renderToString(React.createElement(GameProvider, null, React.createElement(Marketplace)));
 
 test('the 737-400 card quotes maintenance as delivered, not factory-fresh', () => {
@@ -161,6 +162,7 @@ test('the two aircraft the report compared now disclose their age gap', () => {
 section('4. The comparison table agrees with the cards');
 
 store.set('market_layout', 'table');
+store.set('market_grouped', 'off');   // every card on the page (grouping has its own test: market-families-test)
 const table = renderToString(React.createElement(GameProvider, null, React.createElement(Marketplace)));
 
 test('the table has an age column and fills it in', () => {
@@ -263,8 +265,10 @@ const eraSave = (startYear) => ({
 });
 store.set('bbae_save_v2', JSON.stringify(eraSave(1950)));
 store.set('market_layout', 'cards');
+store.set('market_grouped', 'off');   // every card on the page (grouping has its own test: market-families-test)
 const eraCards = renderToString(React.createElement(GameProvider, null, React.createElement(Marketplace)));
 store.set('market_layout', 'table');
+store.set('market_grouped', 'off');   // every card on the page (grouping has its own test: market-families-test)
 const eraTable = renderToString(React.createElement(GameProvider, null, React.createElement(Marketplace)));
 store.delete('bbae_save_v2');
 

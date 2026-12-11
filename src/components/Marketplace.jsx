@@ -23,6 +23,7 @@ import { formatMoney, weekToGameDate, maintenanceMultiplier, calendarYear, cruis
 import { projectWeek } from '../utils/financeProjection.js';
 import { cancelOrderDialog, cancelOrdersDialog } from '../utils/cancelOrderCopy.js';
 import { useProgressiveCount } from '../utils/useProgressiveCount.js';
+import { passesMarketKind, groupMarketByFamily, familySummary, MARKET_KINDS, MARKET_KIND_LABELS } from '../utils/marketFamilies.js';
 import { absoluteWeek } from '../utils/fuel.js';
 import { nextDeliveryWeeks, orderProgress } from '../data/delivery.js';
 import { worldFleetBoard, lineStatus, launchWindow, cancelTerms, MAX_TOTAL_DISCOUNT, lineGapWeeks, lineOf } from '../data/productionLines.js';
@@ -827,6 +828,27 @@ export default function Marketplace() {
     setLayoutState(l);
     try { localStorage.setItem('market_layout', l); } catch { /* private mode */ }
   }
+  // Grouped by family (utils/marketFamilies.js): one tile per family, a tap
+  // opens its variants. On unless the player turned it off; remembered.
+  const [grouped, setGroupedState] = useState(() => {
+    try { return localStorage.getItem('market_grouped') !== 'off'; } catch { return true; }
+  });
+  function setGrouped(on) {
+    setGroupedState(on);
+    try { localStorage.setItem('market_grouped', on ? 'on' : 'off'); } catch { /* private mode */ }
+  }
+  // Passenger / Cargo / All. Remembered.
+  const [marketKind, setMarketKindState] = useState(() => {
+    try { const k = localStorage.getItem('market_kind'); return MARKET_KINDS.includes(k) ? k : 'all'; } catch { return 'all'; }
+  });
+  function setMarketKind(k) {
+    setMarketKindState(k);
+    try { localStorage.setItem('market_kind', k); } catch { /* private mode */ }
+  }
+  // Families the player opened or closed by hand. Unset: closed, or open
+  // while a search is typed (a search for "737-8" shows the type, not a tile).
+  const [familyOpen, setFamilyOpen] = useState(() => new Map());
+  const toggleFamily = (key, isOpen) => setFamilyOpen((m) => { const n = new Map(m); n.set(key, !isOpen); return n; });
   const [sort, setSort] = useState({ key: 'name', dir: 1 });
   // "Show only" chips (utils/marketFilters.js). Remembered across sessions, like
   // the layout: twenty years into an era world the list is long every visit.
@@ -992,6 +1014,11 @@ export default function Marketplace() {
       title: 'Show only types lessors will lease you right now (your lease order-book limit aside).' },
   ];
 
+  // The Passenger / Cargo switch only where both are on sale (an event world
+  // may allow one kind only).
+  const allowed = (t) => aircraftAllowedByRules(state.eventRules, t.id);
+  const showKindSwitch = AIRCRAFT_TYPES.some(t => t.freighter && allowed(t)) && AIRCRAFT_TYPES.some(t => !t.freighter && allowed(t));
+  const kindChoice = showKindSwitch ? marketKind : 'all';
   const q = query.trim().toLowerCase();
   // Event worlds with a restricted fleet: the catalogue shows only what may
   // be flown (the engine's orderDenial refuses the rest anyway).
@@ -1002,14 +1029,460 @@ export default function Marketplace() {
     (activeCategory === 'All' || t.category === activeCategory) &&
     (safeMfr        === 'All' || t.manufacturer === safeMfr) &&
     (!q || `${t.manufacturer} ${t.name} ${t.category}`.toLowerCase().includes(q)) &&
-    passesMarketFilters(t, calYear, activeFilters, typeLeaseBlockReason, { ownedFamilies })
+    passesMarketFilters(t, calYear, activeFilters, typeLeaseBlockReason, { ownedFamilies }) &&
+    passesMarketKind(t, kindChoice)
   );
   // ~200 cards, each with a photo: build them a slice per frame (and load the
   // photos only as they scroll into view) instead of all in one click.
-  const shownCards = useProgressiveCount(filtered.length, {
+  // What the card grid shows: every type, or (grouped) a tile per family with
+  // more than one variant on show — open families list their variants — and
+  // a family of one as its ordinary card.
+  const familyGroups = grouped ? groupMarketByFamily(filtered) : null;
+  const gridItems = familyGroups
+    ? familyGroups.map(g => (g.types.length === 1
+        ? { kind: 'card', type: g.types[0] }
+        : { kind: 'family', group: g, open: familyOpen.has(g.key) ? familyOpen.get(g.key) : q !== '' }))
+    : filtered.map(type => ({ kind: 'card', type }));
+  const shownCards = useProgressiveCount(gridItems.length, {
     first: 24, step: 24,
-    resetKey: `${layout}|${activeCategory}|${safeMfr}|${q}|${JSON.stringify(activeFilters)}`,
+    resetKey: `${layout}|${activeCategory}|${safeMfr}|${q}|${JSON.stringify(activeFilters)}|${kindChoice}|${grouped}`,
   });
+
+  // One aircraft's card (the Market grid and an open family's variants).
+  const renderCard = (type) => {
+    const currentAbsWeek = absoluteWeek(year, week);
+    // Runway AFTER signing this lease: the burn the projection already sees
+    // (which includes every lease currently on the books) plus this one's
+    // rent. A profitable airline has no runway problem — Infinity, same as
+    // the Dashboard's own "weeks of cash".
+    const newWeeklyTotal = weeklyNetBurn + eraWeeklyLease(type, calYear);
+    const weeksOfCash    = newWeeklyTotal > 0 ? Math.floor(cash / newWeeklyTotal) : Infinity;
+    const catColor       = CAT_COLORS[type.category] || '#93a4ba';
+    const cashWarning    = isFinite(weeksOfCash) && weeksOfCash < 4;
+
+    const alreadyOwned  = ownedCounts[type.id] || 0;
+    const onOrder       = pendingCounts[type.id] || 0;
+    const discount      = 0;
+    const buyPrice      = effectivePurchasePrice(type, 1, calYear);   // era new-build premium while the line is open
+    const discPct       = Math.round(discount * 100);
+    const effScore      = efficiencyScore(type) ?? 0;
+    const effRaw        = (seatEfficiency(type) ?? 0).toFixed(2);
+    const eraLock       = eraLockReason(type);
+    const preorder      = preorderInfo(type);
+    const canAffordBuy  = cash >= (preorder ? preorderDeposit(buyPrice) : buyPrice) && !eraLock;
+    const effColor      = effScore >= 70 ? 'var(--green)' : effScore >= 40 ? 'var(--yellow)' : 'var(--red)';
+
+    // Delivery note. Production-line worlds: the next slot at list price on
+    // the shared line (rivals' bookings included), plus the earliest slot.
+    const launch        = launchInfo(type);
+    const ls            = linesWorld && !launch && !preorder ? lineStatus(state, type, currentAbsWeek) : null;
+    const deliveryIn    = ls ? ls.nextStandard - currentAbsWeek : nextDeliveryWeeks(type, pendingOrders, currentAbsWeek);
+    const boardRow      = board[type.id];
+    const boardAirlines = (boardRow?.customers ?? []).filter(c => c.inService + c.onOrder > 0);
+
+    const hasOptions = (type.configOptions?.engines?.length > 1) || !!type.configOptions?.wingtips;
+
+    return (
+      <div className="aircraft-market-card" key={type.id}>
+        {/* Photo banner */}
+        <div className="aircraft-photo-wrap">
+          <AircraftPhoto src={type.image} alt={type.name} category={type.category} />
+          <div className="aircraft-photo-overlay">
+            <span
+              className="aircraft-cat-badge"
+              style={{ background: `${catColor}25`, color: catColor, border: `1px solid ${catColor}50` }}
+            >
+              {CAT_LABELS[type.category] || type.category}
+            </span>
+            {eraLock && (
+              <span className="badge" title={eraLock} style={{
+                marginLeft: 6,
+                background: 'rgba(210,153,34,0.2)', color: 'var(--yellow)',
+                border: '1px solid rgba(210,153,34,0.4)',
+              }}>
+                <Glyph e="🔒" /> {type.eis > calYear ? `Not yet in service · ${type.eis}` : 'No frames left'}
+              </span>
+            )}
+            {!eraLock && (() => {
+              // Era worlds: passengers mark down an old DESIGN (years since
+              // EIS), not just an old airframe — flag it before the purchase.
+              const d = designAgeBadge(type, calYear);
+              return d && (
+                <span className="badge" title={d.title} style={{
+                  marginLeft: 6,
+                  background: d.pts < 0 ? 'rgba(248,81,73,0.15)' : 'rgba(210,153,34,0.15)',
+                  color: d.pts < 0 ? 'var(--red)' : 'var(--yellow)',
+                  border: `1px solid ${d.pts < 0 ? 'rgba(248,81,73,0.4)' : 'rgba(210,153,34,0.4)'}`,
+                }}>{d.label}</span>
+              );
+            })()}
+            {launch && (
+              <span className="badge" title={`Announced for ${type.eis}. Launch customers may order until ${deliveryDateLabel(launch.closesAbs)}.`} style={{
+                marginLeft: 6,
+                background: 'rgba(163,113,247,0.2)', color: '#a98bff',
+                border: '1px solid rgba(163,113,247,0.45)',
+              }}>
+                <Glyph e="🚀" /> Launch customers · until {deliveryDateLabel(launch.closesAbs)}
+              </span>
+            )}
+            {preorder && (
+              <span className="badge" data-preorder-badge title={`In development. Preorders deliver from ${absWeekLabel(state, preorder.firstDeliveryAbs)}.`} style={{
+                marginLeft: 6,
+                background: 'rgba(88,166,255,0.18)', color: 'var(--accent)',
+                border: '1px solid rgba(88,166,255,0.4)',
+              }}>
+                <Glyph e="📝" /> Preorders · from {absWeekLabel(state, preorder.firstDeliveryAbs)}{preorder.delayWeeks > 0 ? ' · delayed' : ''}
+              </span>
+            )}
+            {alreadyOwned > 0 && (
+              <span className="badge badge-blue" style={{ marginLeft: 6 }}>{alreadyOwned} in fleet</span>
+            )}
+            {onOrder > 0 && (
+              <span className="badge" style={{
+                marginLeft: 4,
+                background: 'rgba(210,153,34,0.2)', color: 'var(--yellow)',
+                border: '1px solid rgba(210,153,34,0.4)',
+              }}>
+                {onOrder} on order
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Card body */}
+        <div className="aircraft-market-body">
+          {/* Title */}
+          <div style={{ marginBottom: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', rowGap: 2 }}>
+              <span style={{ fontWeight: 700, fontSize: 17 }}>{type.name}</span>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                {type.manufacturer}
+                {type.eis != null && <span title="Year the type entered service"> · Introduced {type.eis}</span>}
+              </span>
+            </div>
+            <div className="amc-desc" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4, lineHeight: 1.5 }}>
+              {type.description}
+            </div>
+          </div>
+
+          {/* Stat pills */}
+          <div className="aircraft-stat-row">
+            <div className="aircraft-stat-pill">
+              <span className="aircraft-stat-pill-label">{type.freighter ? 'Payload' : 'Seats'}</span>
+              <span className="aircraft-stat-pill-value">{type.freighter ? `${fmtT(type.payloadTonnes)}` : type.seats}</span>
+            </div>
+            <div className="aircraft-stat-pill">
+              <span className="aircraft-stat-pill-label">Range</span>
+              <span className="aircraft-stat-pill-value"><RangeValue type={type} /></span>
+            </div>
+            <div className="aircraft-stat-pill" title="Cruise speed. Block time is flight time plus turnaround, so this is what caps how many rotations a week the frame can fly.">
+              <span className="aircraft-stat-pill-label">Cruise</span>
+              <span className="aircraft-stat-pill-value">{fmtKmh(cruiseSpeedKmh(type))}</span>
+            </div>
+            <div className="aircraft-stat-pill">
+              <span className="aircraft-stat-pill-label">Runway</span>
+              <span className="aircraft-stat-pill-value">{type.runwayFt ? `${fmtFt(type.runwayFt)}` : '–'}</span>
+            </div>
+            {!type.freighter && (
+              <div className="aircraft-stat-pill">
+                <span className="aircraft-stat-pill-label">Fuel burn</span>
+                <span className="aircraft-stat-pill-value">{type.fuelBurnPer100km.toFixed(0)} L/100km</span>
+              </div>
+            )}
+            <div className="aircraft-stat-pill">
+              <span className="aircraft-stat-pill-label">{type.freighter ? 'Fuel/tonne' : 'L/seat/100km'}</span>
+              <span className="aircraft-stat-pill-value">
+                {type.freighter
+                  ? (type.fuelBurnPer100km / type.payloadTonnes).toFixed(2)
+                  : (type.fuelBurnPer100km / type.seats).toFixed(2)}
+              </span>
+            </div>
+            <div className="aircraft-stat-pill">
+              <span className="aircraft-stat-pill-label">Maint/wk</span>
+              <span className="aircraft-stat-pill-value">{formatMoney(deliveredMaint(type, calYear))}</span>
+            </div>
+            <div className="aircraft-stat-pill" title="Weekly maintenance as delivered, spread across capacity. The fuel bar below does not include it.">
+              <span className="aircraft-stat-pill-label">{type.freighter ? 'Maint/tonne' : 'Maint/seat'}</span>
+              <span className="aircraft-stat-pill-value">
+                {formatMoney(deliveredMaint(type, calYear) / (type.freighter ? (type.payloadTonnes || 1) : (type.seats || 1)))}
+              </span>
+            </div>
+          </div>
+
+          {/* Fuel-per-seat bar — passenger aircraft only (freighters have no seat metric).
+              FUEL ONLY: seatEfficiency() is fuelCostPerKm/seats and nothing else. Maintenance,
+              crew and ownership are excluded, so this is NOT a total-cost ranking — a 10-year-old
+              widebody can top the bar and still bill 1.7x the maintenance per seat of the
+              narrowbody under it (767-300ER $598/seat/wk vs 737-800 $360, at 95 and 94 on this
+              scale). Label it for what it measures; the Maint/seat pill above carries the rest. */}
+          {!type.freighter && (
+            <div style={{ marginTop: 10, marginBottom: 4 }} title="Fuel cost per seat only — maintenance, crew and ownership are not included.">
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Fuel per seat</span>
+                <span style={{ fontSize: 11, color: effColor, fontWeight: 600 }}>
+                  {effScore}/100 · ${effRaw} fuel/seat/100km
+                </span>
+              </div>
+              <div style={{ height: 4, borderRadius: 2, background: 'var(--surface3)', overflow: 'hidden' }}>
+                <div style={{ height: '100%', borderRadius: 2, width: `${effScore}%`, background: effColor, transition: 'width 0.3s' }} />
+              </div>
+            </div>
+          )}
+
+          {/* Crew required — the answer to "how many staff does this need?".
+              Shown in PEOPLE (see CREW_PER_UNIT in labor.js): the engine sizes crew in
+              narrowbody-equivalents, which is why an A319 scores 0.9, and printing that
+              index on a shop card is what made players think the model was broken.
+              Only in worlds running the crew pipeline — elsewhere crew is instant and
+              the number would be trivia. */}
+          {crewOn && (
+            <div className="amc-crew" style={{ marginTop: 10, padding: '7px 9px', borderRadius: 4, background: 'var(--surface2)' }}>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>
+                Crew required for one {type.name}
+                <InfoTip text={`Staffing for one airframe, sized on aircraft size. Hire before you order: pilots take ${CREW_LEAD_WEEKS.pilots} weeks to train, cabin crew ${CREW_LEAD_WEEKS.cabinCrew}, maintenance ${CREW_LEAD_WEEKS.maintenanceTeam}, ramp ${CREW_LEAD_WEEKS.groundStaff}.`} />
+              </div>
+              <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 12 }}>
+                {LABOR_GROUPS.map(g => (
+                  <span key={g.id} style={{ color: 'var(--text)' }}>
+                    <strong>{crewBodiesForAircraft(g.id, type)}</strong>
+                    <span style={{ color: 'var(--text-muted)' }}> {g.name.toLowerCase()}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Config options badge */}
+          {hasOptions && (
+            <div style={{ marginTop: 8 }}>
+              <span style={{
+                fontSize: 11, padding: '2px 8px', borderRadius: 4,
+                background: 'rgba(163,113,247,0.12)', color: '#a98bff',
+                border: '1px solid rgba(163,113,247,0.3)',
+              }}>
+                <Glyph e="⚙" /> Engine &amp; wingtip options available
+              </span>
+            </div>
+          )}
+
+          {/* Launch-customer terms (era production-line worlds) */}
+          {launch && (
+            <div style={{
+              marginTop: 8, padding: '7px 9px', borderRadius: 4, fontSize: 11, lineHeight: 1.5,
+              background: 'rgba(163,113,247,0.10)', border: '1px solid rgba(163,113,247,0.3)',
+            }}>
+              <strong><Glyph e="🚀" /> Launch customers wanted.</strong>{' '}
+              Announced for {type.eis}. Order at least {launch.minQty}{launch.built ? ` (${launch.built.toLocaleString()} ever built)` : ''}, bought outright, by {deliveryDateLabel(launch.closesAbs)}:{' '}
+              {Math.round(launch.discount * 100)}% off on top of the bulk discount (up to {Math.round(MAX_TOTAL_DISCOUNT * 100)}% in all),
+              first deliveries January {type.eis}, then one every {lineGapWeeks(lineOf(type))} weeks or more. Launch orders are firm.
+            </div>
+          )}
+
+          {/* Preorder terms (era worlds) */}
+          {preorder && (
+            <div data-preorder-terms style={{
+              marginTop: 8, padding: '7px 9px', borderRadius: 4, fontSize: 11, lineHeight: 1.5,
+              background: 'rgba(88,166,255,0.08)', border: '1px solid rgba(88,166,255,0.3)',
+            }}>
+              <strong><Glyph e="📝" /> In development{preorder.delayWeeks > 0 ? ' · running late' : ''}.</strong>{' '}
+              Preorder any number, bought outright: {Math.round(PREORDER_DEPOSIT * 100)}% deposit now ({formatMoney(preorderDeposit(buyPrice))} a frame), the rest as each frame arrives,
+              from {absWeekLabel(state, preorder.firstDeliveryAbs)}.
+              {preorder.discount >= 0.005 ? <> Early-bird {Math.round(preorder.discount * 100)}% off on top of the bulk discount, shrinking to nothing at entry into service.</> : null}
+              {' '}{preorder.delayWeeks > 0
+                ? <>The programme has slipped about {Math.round(preorder.delayWeeks * 12 / 52)} months: preorders can be cancelled for a full refund.</>
+                : <>Cancelling forfeits the deposit. Programmes can slip by six months to a year.</>}
+            </div>
+          )}
+
+          {/* Delivery note */}
+          {!launch && !preorder && (
+            <div style={{ marginTop: 8, fontSize: 11, color: 'var(--text-muted)' }}>
+              <Glyph e="📅" /> Delivery in <strong>{deliveryIn} week{deliveryIn !== 1 ? 's' : ''}</strong>
+              {ls ? ' at list price' : onOrder > 0 ? ` (${onOrder} already queued)` : ''}
+            </div>
+          )}
+          {ls && (
+            <div style={{ marginTop: 3, fontSize: 11, color: 'var(--text-muted)' }}
+                 title={`One shared line for the whole family. ${ls.capacity} frames a week across every airline${ls.reserve > 0 ? `, ${ls.reserve} held back for priority orders` : ''}; your own deliveries arrive at least ${ls.gap} week${ls.gap === 1 ? '' : 's'} apart (${ls.priorityGap} with priority).`}>
+              <Glyph e="🏭" /> {ls.name} line · {ls.capacity}/wk · {Math.round(ls.utilisation26 * 100)}% booked next 26 wks
+              {ls.nextPriority < ls.nextStandard && (
+                <> · priority {ls.nextPriority - currentAbsWeek}w at +{Math.round(ls.priorityPct * 100)}%</>
+              )}
+            </div>
+          )}
+
+          {/* World order board */}
+          <details style={{ marginTop: 4, fontSize: 11, color: 'var(--text-muted)' }}>
+            <summary style={{ cursor: boardAirlines.length ? 'pointer' : 'default', listStyle: boardAirlines.length ? undefined : 'none' }}>
+              <Glyph e="🌍" /> World: <strong>{boardRow?.inService ?? 0}</strong> flying · <strong>{boardRow?.onOrder ?? 0}</strong> on order
+              {boardAirlines.length > 0 && ` · ${boardAirlines.length} airline${boardAirlines.length === 1 ? '' : 's'}`}
+            </summary>
+            {boardAirlines.length > 0 && (
+              <div style={{ marginTop: 4, paddingLeft: 18, display: 'grid', gap: 2 }}>
+                {boardAirlines.slice(0, 12).map(c => (
+                  <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, color: c.self ? 'var(--accent)' : 'var(--text)' }}>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.self ? 'You' : c.name}</span>
+                    <span style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                      {c.inService} flying{c.onOrder > 0 ? ` · ${c.onOrder} on order` : ''}
+                    </span>
+                  </div>
+                ))}
+                {boardAirlines.length > 12 && <div>+{boardAirlines.length - 12} more</div>}
+              </div>
+            )}
+          </details>
+          {deliveredAgeYears(type, calYear) > 0 && (
+            <div style={{ marginTop: 4, fontSize: 11, color: 'var(--yellow)' }}>
+              <Glyph e="🕐" /> {calYear == null && isVintage(type) ? `Vintage — line closed ${type.oop}, the youngest frame left arrives` : 'Out of production — arrives'}{' '}
+              <strong>{`${deliveredAgeYears(type, calYear)} years old`}</strong>
+              {`, so maintenance already bills at `}
+              {`${(deliveredMaint(type, calYear) / (type.baseMaintenancePerWk || 1)).toFixed(2)}x base `}
+              {`and climbs faster from here.`}
+            </div>
+          )}
+
+          {/* Acquisition footer */}
+          <div style={{ marginTop: 12, borderTop: '1px solid var(--border)', paddingTop: 10 }}>
+
+            {/* Lease row */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
+                  <span style={{ fontSize: 18, fontWeight: 700, color: 'var(--accent)' }}>
+                    {formatMoney(eraWeeklyLease(type, calYear))}
+                  </span>
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>/wk</span>
+                </div>
+                <div style={{ fontSize: 11, color: cashWarning ? 'var(--red)' : 'var(--text-muted)', marginTop: 1 }}>
+                  {!isFinite(weeksOfCash)
+                    ? 'Still cash-positive with it'
+                    : weeksOfCash >= RUNWAY_DISPLAY_CAP_WEEKS
+                      ? `${RUNWAY_DISPLAY_CAP_WEEKS}+ wks runway`
+                      : <>{weeksOfCash} wks runway{cashWarning && <> <Glyph e="⚠" size={11} /></>}</>}
+                </div>
+              </div>
+              {(() => {
+                const block = leaseBlockReason(type);
+                return (
+                  <div style={{ textAlign: 'right' }}>
+                    <button
+                      className="btn btn-primary aircraft-lease-btn"
+                      disabled={!!block}
+                      title={block || undefined}
+                      style={{ opacity: block ? 0.4 : 1, cursor: block ? 'not-allowed' : 'pointer' }}
+                      onClick={() => !block && setCheckout({ typeId: type.id, mode: 'lease' })}
+                    >
+                      Lease →
+                    </button>
+                    {block && (
+                      <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3, maxWidth: 190 }}>
+                        {block}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* Buy row */}
+            <div style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+              paddingTop: 8, borderTop: '1px solid var(--border-subtle)',
+            }}>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ fontSize: 18, fontWeight: 700, color: canAffordBuy ? 'var(--green)' : 'var(--text-dim)' }}>
+                    {formatMoney(buyPrice)}
+                  </span>
+                  {discPct > 0 && (
+                    <span style={{
+                      fontSize: 10, fontWeight: 700, padding: '1px 5px', borderRadius: 4,
+                      background: 'rgba(63,185,80,0.15)', color: 'var(--green)',
+                      border: '1px solid rgba(63,185,80,0.3)',
+                    }}>
+                      -{discPct}% fleet
+                    </span>
+                  )}
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 1 }}>
+                  buy outright · no weekly lease
+                </div>
+              </div>
+              <button
+                className="btn aircraft-lease-btn"
+                style={{
+                  background: canAffordBuy ? 'rgba(63,185,80,0.15)' : 'var(--surface3)',
+                  color: canAffordBuy ? 'var(--green)' : 'var(--text-dim)',
+                  border: `1px solid ${canAffordBuy ? 'rgba(63,185,80,0.4)' : 'var(--border)'}`,
+                  cursor: canAffordBuy ? 'pointer' : 'not-allowed',
+                }}
+                disabled={!canAffordBuy}
+                title={eraLock || undefined}
+                onClick={() => canAffordBuy && setCheckout({ typeId: type.id, mode: 'buy' })}
+              >
+                {eraLock ? `In service ${type.eis}` : !canAffordBuy ? 'Can\'t afford' : launch ? 'Launch order →' : preorder ? 'Preorder →' : 'Buy →'}
+              </button>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // A family's tile. Closed: one card-sized tile with the family's ranges.
+  // Open: a full-width band with the family's variants as ordinary cards.
+  const renderFamily = ({ group, open }) => {
+    const sum = familySummary(group.types, {
+      leaseOf: (t) => eraWeeklyLease(t, calYear),
+      ownedOf: (t) => (ownedCounts[t.id] || 0) + (pendingCounts[t.id] || 0),
+    });
+    const lead = group.types.find(t => t.image) ?? group.types[0];
+    const range = (r, f) => (r ? (r[0] === r[1] ? f(r[0]) : `${f(r[0])}–${f(r[1])}`) : null);
+    const facts = [
+      sum.seats && `${range(sum.seats, String)} seats`,
+      sum.payload && `${range(sum.payload, (v) => fmtT(v))} payload`,
+      sum.range && `${range(sum.range, (v) => fmtKm(v))}`,
+    ].filter(Boolean).join(' · ');
+    const lease = sum.lease ? `${range(sum.lease, formatMoney)}/wk lease` : null;
+    const head = (
+      <>
+        <span className="market-family-name">{group.name}</span>
+        <span className="market-family-count">{sum.count} variants{sum.freighters > 0 && sum.freighters < sum.count ? ` · ${sum.freighters} freighter${sum.freighters === 1 ? '' : 's'}` : ''}</span>
+        {sum.owned > 0 && <span className="market-family-owned" title="Aircraft of this family you fly or have on order">{sum.owned} in your fleet</span>}
+      </>
+    );
+    if (!open) {
+      return (
+        <button type="button" className="market-family-tile" key={`fam:${group.key}`}
+          onClick={() => toggleFamily(group.key, false)} aria-expanded="false"
+          title={`Show the ${sum.count} ${group.name} variants`}>
+          <div className="aircraft-photo-wrap">
+            <AircraftPhoto src={lead.image} alt={group.name} category={lead.category} />
+          </div>
+          <div className="market-family-body">
+            <div className="market-family-head">{head}</div>
+            {facts && <div className="market-family-facts">{facts}</div>}
+            {lease && <div className="market-family-facts">{lease}</div>}
+            <div className="market-family-cta">Show variants ▾</div>
+          </div>
+        </button>
+      );
+    }
+    return (
+      <div className="market-family-open" key={`fam:${group.key}`}>
+        <button type="button" className="market-family-bar" onClick={() => toggleFamily(group.key, true)} aria-expanded="true"
+          title={`Fold the ${group.name} variants back into one tile`}>
+          <span className="market-family-caret">▾</span>
+          <span className="market-family-head">{head}</span>
+          {facts && <span className="market-family-facts">{facts}</span>}
+        </button>
+        <div className="aircraft-market-grid market-family-variants">
+          {group.types.map(renderCard)}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div>
@@ -1145,6 +1618,23 @@ export default function Marketplace() {
               ☰ Table
             </button>
           </div>
+          {layout === 'cards' && (
+            <button type="button" className={`market-group-toggle ${grouped ? 'active' : ''}`} aria-pressed={grouped}
+              onClick={() => setGrouped(!grouped)}
+              title={grouped ? 'Showing one tile per aircraft family. Click to list every variant instead.' : 'Group the aircraft into families (Boeing 737, Airbus A320…), one tile each.'}>
+              {grouped ? '✓ ' : ''}Group by family
+            </button>
+          )}
+          {showKindSwitch && (
+            <div className="market-view-toggle" role="group" aria-label="Passenger or cargo aircraft">
+              {MARKET_KINDS.map(k => (
+                <button key={k} className={kindChoice === k ? 'active' : ''} aria-pressed={kindChoice === k}
+                  onClick={() => setMarketKind(k)}>
+                  {MARKET_KIND_LABELS[k]}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
@@ -1334,386 +1824,7 @@ export default function Marketplace() {
       {/* Aircraft grid */}
       {layout === 'cards' && filtered.length > 0 && (
       <div className="aircraft-market-grid">
-        {filtered.slice(0, shownCards).map(type => {
-          const currentAbsWeek = absoluteWeek(year, week);
-          // Runway AFTER signing this lease: the burn the projection already sees
-          // (which includes every lease currently on the books) plus this one's
-          // rent. A profitable airline has no runway problem — Infinity, same as
-          // the Dashboard's own "weeks of cash".
-          const newWeeklyTotal = weeklyNetBurn + eraWeeklyLease(type, calYear);
-          const weeksOfCash    = newWeeklyTotal > 0 ? Math.floor(cash / newWeeklyTotal) : Infinity;
-          const catColor       = CAT_COLORS[type.category] || '#93a4ba';
-          const cashWarning    = isFinite(weeksOfCash) && weeksOfCash < 4;
-
-          const alreadyOwned  = ownedCounts[type.id] || 0;
-          const onOrder       = pendingCounts[type.id] || 0;
-          const discount      = 0;
-          const buyPrice      = effectivePurchasePrice(type, 1, calYear);   // era new-build premium while the line is open
-          const discPct       = Math.round(discount * 100);
-          const effScore      = efficiencyScore(type) ?? 0;
-          const effRaw        = (seatEfficiency(type) ?? 0).toFixed(2);
-          const eraLock       = eraLockReason(type);
-          const preorder      = preorderInfo(type);
-          const canAffordBuy  = cash >= (preorder ? preorderDeposit(buyPrice) : buyPrice) && !eraLock;
-          const effColor      = effScore >= 70 ? 'var(--green)' : effScore >= 40 ? 'var(--yellow)' : 'var(--red)';
-
-          // Delivery note. Production-line worlds: the next slot at list price on
-          // the shared line (rivals' bookings included), plus the earliest slot.
-          const launch        = launchInfo(type);
-          const ls            = linesWorld && !launch && !preorder ? lineStatus(state, type, currentAbsWeek) : null;
-          const deliveryIn    = ls ? ls.nextStandard - currentAbsWeek : nextDeliveryWeeks(type, pendingOrders, currentAbsWeek);
-          const boardRow      = board[type.id];
-          const boardAirlines = (boardRow?.customers ?? []).filter(c => c.inService + c.onOrder > 0);
-
-          const hasOptions = (type.configOptions?.engines?.length > 1) || !!type.configOptions?.wingtips;
-
-          return (
-            <div className="aircraft-market-card" key={type.id}>
-              {/* Photo banner */}
-              <div className="aircraft-photo-wrap">
-                <AircraftPhoto src={type.image} alt={type.name} category={type.category} />
-                <div className="aircraft-photo-overlay">
-                  <span
-                    className="aircraft-cat-badge"
-                    style={{ background: `${catColor}25`, color: catColor, border: `1px solid ${catColor}50` }}
-                  >
-                    {CAT_LABELS[type.category] || type.category}
-                  </span>
-                  {eraLock && (
-                    <span className="badge" title={eraLock} style={{
-                      marginLeft: 6,
-                      background: 'rgba(210,153,34,0.2)', color: 'var(--yellow)',
-                      border: '1px solid rgba(210,153,34,0.4)',
-                    }}>
-                      <Glyph e="🔒" /> {type.eis > calYear ? `Not yet in service · ${type.eis}` : 'No frames left'}
-                    </span>
-                  )}
-                  {!eraLock && (() => {
-                    // Era worlds: passengers mark down an old DESIGN (years since
-                    // EIS), not just an old airframe — flag it before the purchase.
-                    const d = designAgeBadge(type, calYear);
-                    return d && (
-                      <span className="badge" title={d.title} style={{
-                        marginLeft: 6,
-                        background: d.pts < 0 ? 'rgba(248,81,73,0.15)' : 'rgba(210,153,34,0.15)',
-                        color: d.pts < 0 ? 'var(--red)' : 'var(--yellow)',
-                        border: `1px solid ${d.pts < 0 ? 'rgba(248,81,73,0.4)' : 'rgba(210,153,34,0.4)'}`,
-                      }}>{d.label}</span>
-                    );
-                  })()}
-                  {launch && (
-                    <span className="badge" title={`Announced for ${type.eis}. Launch customers may order until ${deliveryDateLabel(launch.closesAbs)}.`} style={{
-                      marginLeft: 6,
-                      background: 'rgba(163,113,247,0.2)', color: '#a98bff',
-                      border: '1px solid rgba(163,113,247,0.45)',
-                    }}>
-                      <Glyph e="🚀" /> Launch customers · until {deliveryDateLabel(launch.closesAbs)}
-                    </span>
-                  )}
-                  {preorder && (
-                    <span className="badge" data-preorder-badge title={`In development. Preorders deliver from ${absWeekLabel(state, preorder.firstDeliveryAbs)}.`} style={{
-                      marginLeft: 6,
-                      background: 'rgba(88,166,255,0.18)', color: 'var(--accent)',
-                      border: '1px solid rgba(88,166,255,0.4)',
-                    }}>
-                      <Glyph e="📝" /> Preorders · from {absWeekLabel(state, preorder.firstDeliveryAbs)}{preorder.delayWeeks > 0 ? ' · delayed' : ''}
-                    </span>
-                  )}
-                  {alreadyOwned > 0 && (
-                    <span className="badge badge-blue" style={{ marginLeft: 6 }}>{alreadyOwned} in fleet</span>
-                  )}
-                  {onOrder > 0 && (
-                    <span className="badge" style={{
-                      marginLeft: 4,
-                      background: 'rgba(210,153,34,0.2)', color: 'var(--yellow)',
-                      border: '1px solid rgba(210,153,34,0.4)',
-                    }}>
-                      {onOrder} on order
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Card body */}
-              <div className="aircraft-market-body">
-                {/* Title */}
-                <div style={{ marginBottom: 8 }}>
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap', rowGap: 2 }}>
-                    <span style={{ fontWeight: 700, fontSize: 17 }}>{type.name}</span>
-                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      {type.manufacturer}
-                      {type.eis != null && <span title="Year the type entered service"> · Introduced {type.eis}</span>}
-                    </span>
-                  </div>
-                  <div className="amc-desc" style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4, lineHeight: 1.5 }}>
-                    {type.description}
-                  </div>
-                </div>
-
-                {/* Stat pills */}
-                <div className="aircraft-stat-row">
-                  <div className="aircraft-stat-pill">
-                    <span className="aircraft-stat-pill-label">{type.freighter ? 'Payload' : 'Seats'}</span>
-                    <span className="aircraft-stat-pill-value">{type.freighter ? `${fmtT(type.payloadTonnes)}` : type.seats}</span>
-                  </div>
-                  <div className="aircraft-stat-pill">
-                    <span className="aircraft-stat-pill-label">Range</span>
-                    <span className="aircraft-stat-pill-value"><RangeValue type={type} /></span>
-                  </div>
-                  <div className="aircraft-stat-pill" title="Cruise speed. Block time is flight time plus turnaround, so this is what caps how many rotations a week the frame can fly.">
-                    <span className="aircraft-stat-pill-label">Cruise</span>
-                    <span className="aircraft-stat-pill-value">{fmtKmh(cruiseSpeedKmh(type))}</span>
-                  </div>
-                  <div className="aircraft-stat-pill">
-                    <span className="aircraft-stat-pill-label">Runway</span>
-                    <span className="aircraft-stat-pill-value">{type.runwayFt ? `${fmtFt(type.runwayFt)}` : '–'}</span>
-                  </div>
-                  {!type.freighter && (
-                    <div className="aircraft-stat-pill">
-                      <span className="aircraft-stat-pill-label">Fuel burn</span>
-                      <span className="aircraft-stat-pill-value">{type.fuelBurnPer100km.toFixed(0)} L/100km</span>
-                    </div>
-                  )}
-                  <div className="aircraft-stat-pill">
-                    <span className="aircraft-stat-pill-label">{type.freighter ? 'Fuel/tonne' : 'L/seat/100km'}</span>
-                    <span className="aircraft-stat-pill-value">
-                      {type.freighter
-                        ? (type.fuelBurnPer100km / type.payloadTonnes).toFixed(2)
-                        : (type.fuelBurnPer100km / type.seats).toFixed(2)}
-                    </span>
-                  </div>
-                  <div className="aircraft-stat-pill">
-                    <span className="aircraft-stat-pill-label">Maint/wk</span>
-                    <span className="aircraft-stat-pill-value">{formatMoney(deliveredMaint(type, calYear))}</span>
-                  </div>
-                  <div className="aircraft-stat-pill" title="Weekly maintenance as delivered, spread across capacity. The fuel bar below does not include it.">
-                    <span className="aircraft-stat-pill-label">{type.freighter ? 'Maint/tonne' : 'Maint/seat'}</span>
-                    <span className="aircraft-stat-pill-value">
-                      {formatMoney(deliveredMaint(type, calYear) / (type.freighter ? (type.payloadTonnes || 1) : (type.seats || 1)))}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Fuel-per-seat bar — passenger aircraft only (freighters have no seat metric).
-                    FUEL ONLY: seatEfficiency() is fuelCostPerKm/seats and nothing else. Maintenance,
-                    crew and ownership are excluded, so this is NOT a total-cost ranking — a 10-year-old
-                    widebody can top the bar and still bill 1.7x the maintenance per seat of the
-                    narrowbody under it (767-300ER $598/seat/wk vs 737-800 $360, at 95 and 94 on this
-                    scale). Label it for what it measures; the Maint/seat pill above carries the rest. */}
-                {!type.freighter && (
-                  <div style={{ marginTop: 10, marginBottom: 4 }} title="Fuel cost per seat only — maintenance, crew and ownership are not included.">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                      <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Fuel per seat</span>
-                      <span style={{ fontSize: 11, color: effColor, fontWeight: 600 }}>
-                        {effScore}/100 · ${effRaw} fuel/seat/100km
-                      </span>
-                    </div>
-                    <div style={{ height: 4, borderRadius: 2, background: 'var(--surface3)', overflow: 'hidden' }}>
-                      <div style={{ height: '100%', borderRadius: 2, width: `${effScore}%`, background: effColor, transition: 'width 0.3s' }} />
-                    </div>
-                  </div>
-                )}
-
-                {/* Crew required — the answer to "how many staff does this need?".
-                    Shown in PEOPLE (see CREW_PER_UNIT in labor.js): the engine sizes crew in
-                    narrowbody-equivalents, which is why an A319 scores 0.9, and printing that
-                    index on a shop card is what made players think the model was broken.
-                    Only in worlds running the crew pipeline — elsewhere crew is instant and
-                    the number would be trivia. */}
-                {crewOn && (
-                  <div className="amc-crew" style={{ marginTop: 10, padding: '7px 9px', borderRadius: 4, background: 'var(--surface2)' }}>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 4 }}>
-                      Crew required for one {type.name}
-                      <InfoTip text={`Staffing for one airframe, sized on aircraft size. Hire before you order: pilots take ${CREW_LEAD_WEEKS.pilots} weeks to train, cabin crew ${CREW_LEAD_WEEKS.cabinCrew}, maintenance ${CREW_LEAD_WEEKS.maintenanceTeam}, ramp ${CREW_LEAD_WEEKS.groundStaff}.`} />
-                    </div>
-                    <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 12 }}>
-                      {LABOR_GROUPS.map(g => (
-                        <span key={g.id} style={{ color: 'var(--text)' }}>
-                          <strong>{crewBodiesForAircraft(g.id, type)}</strong>
-                          <span style={{ color: 'var(--text-muted)' }}> {g.name.toLowerCase()}</span>
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Config options badge */}
-                {hasOptions && (
-                  <div style={{ marginTop: 8 }}>
-                    <span style={{
-                      fontSize: 11, padding: '2px 8px', borderRadius: 4,
-                      background: 'rgba(163,113,247,0.12)', color: '#a98bff',
-                      border: '1px solid rgba(163,113,247,0.3)',
-                    }}>
-                      <Glyph e="⚙" /> Engine &amp; wingtip options available
-                    </span>
-                  </div>
-                )}
-
-                {/* Launch-customer terms (era production-line worlds) */}
-                {launch && (
-                  <div style={{
-                    marginTop: 8, padding: '7px 9px', borderRadius: 4, fontSize: 11, lineHeight: 1.5,
-                    background: 'rgba(163,113,247,0.10)', border: '1px solid rgba(163,113,247,0.3)',
-                  }}>
-                    <strong><Glyph e="🚀" /> Launch customers wanted.</strong>{' '}
-                    Announced for {type.eis}. Order at least {launch.minQty}{launch.built ? ` (${launch.built.toLocaleString()} ever built)` : ''}, bought outright, by {deliveryDateLabel(launch.closesAbs)}:{' '}
-                    {Math.round(launch.discount * 100)}% off on top of the bulk discount (up to {Math.round(MAX_TOTAL_DISCOUNT * 100)}% in all),
-                    first deliveries January {type.eis}, then one every {lineGapWeeks(lineOf(type))} weeks or more. Launch orders are firm.
-                  </div>
-                )}
-
-                {/* Preorder terms (era worlds) */}
-                {preorder && (
-                  <div data-preorder-terms style={{
-                    marginTop: 8, padding: '7px 9px', borderRadius: 4, fontSize: 11, lineHeight: 1.5,
-                    background: 'rgba(88,166,255,0.08)', border: '1px solid rgba(88,166,255,0.3)',
-                  }}>
-                    <strong><Glyph e="📝" /> In development{preorder.delayWeeks > 0 ? ' · running late' : ''}.</strong>{' '}
-                    Preorder any number, bought outright: {Math.round(PREORDER_DEPOSIT * 100)}% deposit now ({formatMoney(preorderDeposit(buyPrice))} a frame), the rest as each frame arrives,
-                    from {absWeekLabel(state, preorder.firstDeliveryAbs)}.
-                    {preorder.discount >= 0.005 ? <> Early-bird {Math.round(preorder.discount * 100)}% off on top of the bulk discount, shrinking to nothing at entry into service.</> : null}
-                    {' '}{preorder.delayWeeks > 0
-                      ? <>The programme has slipped about {Math.round(preorder.delayWeeks * 12 / 52)} months: preorders can be cancelled for a full refund.</>
-                      : <>Cancelling forfeits the deposit. Programmes can slip by six months to a year.</>}
-                  </div>
-                )}
-
-                {/* Delivery note */}
-                {!launch && !preorder && (
-                  <div style={{ marginTop: 8, fontSize: 11, color: 'var(--text-muted)' }}>
-                    <Glyph e="📅" /> Delivery in <strong>{deliveryIn} week{deliveryIn !== 1 ? 's' : ''}</strong>
-                    {ls ? ' at list price' : onOrder > 0 ? ` (${onOrder} already queued)` : ''}
-                  </div>
-                )}
-                {ls && (
-                  <div style={{ marginTop: 3, fontSize: 11, color: 'var(--text-muted)' }}
-                       title={`One shared line for the whole family. ${ls.capacity} frames a week across every airline${ls.reserve > 0 ? `, ${ls.reserve} held back for priority orders` : ''}; your own deliveries arrive at least ${ls.gap} week${ls.gap === 1 ? '' : 's'} apart (${ls.priorityGap} with priority).`}>
-                    <Glyph e="🏭" /> {ls.name} line · {ls.capacity}/wk · {Math.round(ls.utilisation26 * 100)}% booked next 26 wks
-                    {ls.nextPriority < ls.nextStandard && (
-                      <> · priority {ls.nextPriority - currentAbsWeek}w at +{Math.round(ls.priorityPct * 100)}%</>
-                    )}
-                  </div>
-                )}
-
-                {/* World order board */}
-                <details style={{ marginTop: 4, fontSize: 11, color: 'var(--text-muted)' }}>
-                  <summary style={{ cursor: boardAirlines.length ? 'pointer' : 'default', listStyle: boardAirlines.length ? undefined : 'none' }}>
-                    <Glyph e="🌍" /> World: <strong>{boardRow?.inService ?? 0}</strong> flying · <strong>{boardRow?.onOrder ?? 0}</strong> on order
-                    {boardAirlines.length > 0 && ` · ${boardAirlines.length} airline${boardAirlines.length === 1 ? '' : 's'}`}
-                  </summary>
-                  {boardAirlines.length > 0 && (
-                    <div style={{ marginTop: 4, paddingLeft: 18, display: 'grid', gap: 2 }}>
-                      {boardAirlines.slice(0, 12).map(c => (
-                        <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, color: c.self ? 'var(--accent)' : 'var(--text)' }}>
-                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.self ? 'You' : c.name}</span>
-                          <span style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-                            {c.inService} flying{c.onOrder > 0 ? ` · ${c.onOrder} on order` : ''}
-                          </span>
-                        </div>
-                      ))}
-                      {boardAirlines.length > 12 && <div>+{boardAirlines.length - 12} more</div>}
-                    </div>
-                  )}
-                </details>
-                {deliveredAgeYears(type, calYear) > 0 && (
-                  <div style={{ marginTop: 4, fontSize: 11, color: 'var(--yellow)' }}>
-                    <Glyph e="🕐" /> {calYear == null && isVintage(type) ? `Vintage — line closed ${type.oop}, the youngest frame left arrives` : 'Out of production — arrives'}{' '}
-                    <strong>{`${deliveredAgeYears(type, calYear)} years old`}</strong>
-                    {`, so maintenance already bills at `}
-                    {`${(deliveredMaint(type, calYear) / (type.baseMaintenancePerWk || 1)).toFixed(2)}x base `}
-                    {`and climbs faster from here.`}
-                  </div>
-                )}
-
-                {/* Acquisition footer */}
-                <div style={{ marginTop: 12, borderTop: '1px solid var(--border)', paddingTop: 10 }}>
-
-                  {/* Lease row */}
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
-                        <span style={{ fontSize: 18, fontWeight: 700, color: 'var(--accent)' }}>
-                          {formatMoney(eraWeeklyLease(type, calYear))}
-                        </span>
-                        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>/wk</span>
-                      </div>
-                      <div style={{ fontSize: 11, color: cashWarning ? 'var(--red)' : 'var(--text-muted)', marginTop: 1 }}>
-                        {!isFinite(weeksOfCash)
-                          ? 'Still cash-positive with it'
-                          : weeksOfCash >= RUNWAY_DISPLAY_CAP_WEEKS
-                            ? `${RUNWAY_DISPLAY_CAP_WEEKS}+ wks runway`
-                            : <>{weeksOfCash} wks runway{cashWarning && <> <Glyph e="⚠" size={11} /></>}</>}
-                      </div>
-                    </div>
-                    {(() => {
-                      const block = leaseBlockReason(type);
-                      return (
-                        <div style={{ textAlign: 'right' }}>
-                          <button
-                            className="btn btn-primary aircraft-lease-btn"
-                            disabled={!!block}
-                            title={block || undefined}
-                            style={{ opacity: block ? 0.4 : 1, cursor: block ? 'not-allowed' : 'pointer' }}
-                            onClick={() => !block && setCheckout({ typeId: type.id, mode: 'lease' })}
-                          >
-                            Lease →
-                          </button>
-                          {block && (
-                            <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3, maxWidth: 190 }}>
-                              {block}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })()}
-                  </div>
-
-                  {/* Buy row */}
-                  <div style={{
-                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                    paddingTop: 8, borderTop: '1px solid var(--border-subtle)',
-                  }}>
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span style={{ fontSize: 18, fontWeight: 700, color: canAffordBuy ? 'var(--green)' : 'var(--text-dim)' }}>
-                          {formatMoney(buyPrice)}
-                        </span>
-                        {discPct > 0 && (
-                          <span style={{
-                            fontSize: 10, fontWeight: 700, padding: '1px 5px', borderRadius: 4,
-                            background: 'rgba(63,185,80,0.15)', color: 'var(--green)',
-                            border: '1px solid rgba(63,185,80,0.3)',
-                          }}>
-                            -{discPct}% fleet
-                          </span>
-                        )}
-                      </div>
-                      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 1 }}>
-                        buy outright · no weekly lease
-                      </div>
-                    </div>
-                    <button
-                      className="btn aircraft-lease-btn"
-                      style={{
-                        background: canAffordBuy ? 'rgba(63,185,80,0.15)' : 'var(--surface3)',
-                        color: canAffordBuy ? 'var(--green)' : 'var(--text-dim)',
-                        border: `1px solid ${canAffordBuy ? 'rgba(63,185,80,0.4)' : 'var(--border)'}`,
-                        cursor: canAffordBuy ? 'pointer' : 'not-allowed',
-                      }}
-                      disabled={!canAffordBuy}
-                      title={eraLock || undefined}
-                      onClick={() => canAffordBuy && setCheckout({ typeId: type.id, mode: 'buy' })}
-                    >
-                      {eraLock ? `In service ${type.eis}` : !canAffordBuy ? 'Can\'t afford' : launch ? 'Launch order →' : preorder ? 'Preorder →' : 'Buy →'}
-                    </button>
-                  </div>
-
-                </div>
-              </div>
-            </div>
-          );
-        })}
+        {gridItems.slice(0, shownCards).map(item => (item.kind === 'card' ? renderCard(item.type) : renderFamily(item)))}
       </div>
       )}
       </>

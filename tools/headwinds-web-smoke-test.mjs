@@ -36,7 +36,7 @@ test('engine airports import works and has picker fields', () => {
 test('worlds screen renders (unconfigured → setup notice + world list shell)', () => {
   window.location.hash = '#/';
   const html = renderToString(React.createElement(App));
-  assert.ok(html.includes('HEADWINDS'), 'brand header');
+  assert.ok(html.includes('src="/headwinds-wordmark.svg"') && html.includes('alt="Headwinds"'), 'brand header (the wordmark by Frederik B.)');
   assert.ok(html.includes('Setup needed'), 'setup notice when Supabase env is absent');
   assert.ok(html.includes('Open worlds'), 'world list section');
 });

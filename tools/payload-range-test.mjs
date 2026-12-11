@@ -301,6 +301,7 @@ const Marketplace = (await import('../src/components/Marketplace.jsx')).default;
 for (const layout of ['cards', 'table']) {
   test(`the marketplace (${layout}) says which cabin the headline range is quoted at`, () => {
     store.set('market_layout', layout);
+    store.set('market_grouped', 'off');   // every card on the page (grouping has its own test: market-families-test)
     const html = renderToString(React.createElement(ctx.GameProvider, null, React.createElement(Marketplace)))
       .replaceAll('<!-- -->', '');
     for (const id of ['a380', 'a3501000ulr']) {
@@ -311,6 +312,7 @@ for (const layout of ['cards', 'table']) {
   // so its range read as missing its cabin (Discord, 2026-10-21: DC-8-30).
   test(`the marketplace (${layout}) says so when the range is quoted with every seat filled`, () => {
     store.set('market_layout', layout);
+    store.set('market_grouped', 'off');   // every card on the page (grouping has its own test: market-families-test)
     const html = renderToString(React.createElement(ctx.GameProvider, null, React.createElement(Marketplace)))
       .replaceAll('<!-- -->', '');
     for (const id of ['erj145', 'b1900d']) {

@@ -352,7 +352,8 @@ function Seed({ slots, children }) { hookSeed = { i: 0, slots, seen: [] }; lastS
 const SLOT_NAMES = ['mode', 'origin', 'dest', 'selectedTypeId', 'frequency'];
 const EXPECTED_INITIALS = ['passenger', '', '', '', 7];
 
-const seedSave = (save) => store.set('bbae_save_v2', JSON.stringify(save));
+const seedSave = (save) => { store.set('bbae_save_v2', JSON.stringify(save)); store.set('market_grouped', 'off'); // every card on the page (grouping has its own test: market-families-test)
+};
 const render = (el) => renderToString(React.createElement(GameProvider, null, el))
   .replace(/<!-- -->/g, '');
 
